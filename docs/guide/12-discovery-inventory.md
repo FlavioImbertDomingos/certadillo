@@ -49,7 +49,7 @@ In code (`discovery/connectors.py`), each yielding `(certificate, location)`:
 
 | Connector | Reads |
 | --- | --- |
-| `VaultPKIInventory` | every certificate in a Vault or OpenBao PKI mount |
+| `VaultPKIInventory` | every certificate in a Vault or OpenBao PKI mount (also a scheduled source: `type: vault-pki` below) |
 | `KubernetesTLSSecrets` | every `kubernetes.io/tls` Secret the service account can list |
 
 The AD CS CA database is read through the AD CS gateway (see [Windows and AD CS](20-windows-adcs.md)). Venafi, DigiCert, Keyfactor and F5 inventory connectors are designed in the [roadmap](../ROADMAP.md).
@@ -108,6 +108,11 @@ discovery:
       project: bank-edge
       location: global
       token_ref: vault:secret/data/certadillo/gcp#token
+    bao-pki:
+      type: vault-pki                 # HashiCorp Vault or OpenBao PKI mount
+      addr: https://bao.bank.internal:8200
+      mount: pki_int
+      token_ref: file:/vault/agent/token
 ```
 
 Every certificate found goes into the inventory with `source: cloud` and its

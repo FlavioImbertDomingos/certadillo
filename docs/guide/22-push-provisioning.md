@@ -51,7 +51,7 @@ Targets hold a reference to their credential, never the credential:
 | --- | --- |
 | `env:F5_PASSWORD` | an environment variable of the Certadillo process |
 | `file:/run/secrets/k8s-token` | a mounted secret file |
-| `vault:secret/data/certadillo/f5#password` | a HashiCorp Vault KV v2 field, read with Certadillo's Vault token |
+| `vault:secret/data/certadillo/f5#password` | a KV v2 field in HashiCorp Vault or OpenBao, read with Certadillo's token (`vault:kv/path#field` for KV v1); see [Vault and OpenBao](28-vault-openbao.md#credentials-in-kv) |
 
 A target config that contains a key such as `password`, `token` or `secret` is
 refused. ACM uses the standard AWS credential chain (instance role, IRSA).

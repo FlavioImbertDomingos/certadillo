@@ -6,6 +6,9 @@ Agent, which logs in (AppRole, Kubernetes, AWS IAM...), renews the token and
 writes it to a file: set CERTADILLO_VAULT_TOKEN_FILE and the file is re-read on
 every call, so a renewed or re-issued token is picked up without a restart.
 CERTADILLO_VAULT_CACERT points at the CA bundle for Vault's own TLS certificate.
+
+Everything here works the same against OpenBao, which keeps Vault's HTTP API
+and accepts the X-Vault-Token and X-Vault-Namespace headers.
 """
 from __future__ import annotations
 
@@ -27,7 +30,7 @@ class VaultError(Exception):
 
 
 class VaultClient:
-    def __init__(self, addr: str, token: str | None = None, token_file: str | None = None,
+    def __init__(self, addr: str, token=None, token_file: str | None = None,
                  namespace: str | None = None, cacert: str | None = None, timeout: float = 10.0,
                  http: httpx.Client | None = None):
         if not addr:
@@ -47,6 +50,8 @@ class VaultClient:
                    settings.vault_namespace, settings.vault_cacert, http=http)
 
     def token(self) -> str:
+        if callable(self._token):  # resolved on every call, e.g. from a credential reference
+            return self._token()
         if self._token_file:
             try:
                 return Path(self._token_file).read_text().strip()
