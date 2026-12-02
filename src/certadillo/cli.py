@@ -663,6 +663,51 @@ def db_harden(app_role):
 
 
 @main.group()
+def issuers():
+    """Upstream issuers configured in the policy file."""
+
+
+@issuers.command("push-cel")
+@click.argument("name")
+@click.option("--profile", "profiles", multiple=True, help="profile to push (repeatable; default: every profile CEL can express)")
+@click.option("--token-ref", help="credential reference for a token allowed to write <mount>/cel/roles/* "
+                                  "(the application token should not be); default: the issuer's own token")
+@click.option("--dry-run", is_flag=True, help="print the compiled roles instead of writing them")
+def issuers_push_cel(name, profiles, token_ref, dry_run):
+    """Compile profiles into OpenBao CEL roles and write them to issuer NAME.
+
+    NAME must be a `type: vault-pki` issuer with `policy: cel` and
+    `cel_domains`. Run it whenever the profiles or zones change; it needs no
+    database. See docs/guide/28-vault-openbao.md.
+    """
+    from certadillo.ca.cel_policy import CelCompileError, push_roles
+    from certadillo.ca.issuers import build
+    from certadillo.config import get_settings
+    from certadillo.crypto.vault import VaultError
+    from certadillo.policy.engine import load_policies
+
+    settings = get_settings()
+    policies = load_policies(settings.policy_file)
+    cfg = (policies.get("issuers") or {}).get(name)
+    if not cfg or cfg.get("type") != "vault-pki":
+        raise click.ClickException(f"{name} is not a vault-pki issuer in the policy file")
+    if cfg.get("policy") != "cel":
+        raise click.ClickException(f"issuer {name} has policy: {cfg.get('policy', 'role')}; set policy: cel")
+    try:
+        issuer = build(name, cfg, settings)
+        result = push_roles(issuer, policies, list(profiles) or None, dry_run=dry_run,
+                            client=None if dry_run else issuer.client(token_ref))
+    except (CelCompileError, VaultError, ValueError) as exc:
+        raise click.ClickException(str(exc)) from None
+    if dry_run:
+        click.echo(json.dumps(result["roles"], indent=2))
+    for role, profile in result["written"].items():
+        click.echo(f"wrote {issuer.mount}/cel/roles/{role}  (profile {profile})")
+    for reason in result["skipped"].values():
+        click.echo(f"skipped {reason}", err=True)
+
+
+@main.group()
 def adcs():
     """Audit AD CS certificate templates for ESC misconfigurations (read-only)."""
 

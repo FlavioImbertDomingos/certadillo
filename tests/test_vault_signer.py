@@ -1,13 +1,15 @@
 """CA keys in HashiCorp Vault Transit, tested against a real Vault.
 
 The fixture starts `vault server -dev` when the vault binary is installed (CI
-installs it) and skips otherwise. A fake would only test our own assumptions;
+installs it) and skips otherwise. CERTADILLO_TEST_VAULT_BIN=bao runs the same
+tests against OpenBao, whose Transit engine keeps Vault's API. A fake would only test our own assumptions;
 the details that break a Transit signer (PSS vs PKCS#1 v1.5, DER vs raw ECDSA
 signatures, key versions, policy paths) are Vault's.
 """
 from __future__ import annotations
 
 import datetime as dt
+import os
 import shutil
 import socket
 import subprocess
@@ -23,7 +25,8 @@ from fastapi.testclient import TestClient
 
 from conftest import ADMIN, APPROVER, issue, make_settings, onboard
 
-pytestmark = pytest.mark.skipif(shutil.which("vault") is None, reason="vault binary not installed")
+VAULT_BIN = os.environ.get("CERTADILLO_TEST_VAULT_BIN", "vault")
+pytestmark = pytest.mark.skipif(shutil.which(VAULT_BIN) is None, reason=f"{VAULT_BIN} binary not installed")
 
 ROOT_TOKEN = "certadillo-test-root"
 
@@ -38,7 +41,7 @@ def _free_port() -> int:
 def vault():
     port = _free_port()
     addr = f"http://127.0.0.1:{port}"
-    proc = subprocess.Popen(["vault", "server", "-dev", f"-dev-root-token-id={ROOT_TOKEN}",
+    proc = subprocess.Popen([VAULT_BIN, "server", "-dev", f"-dev-root-token-id={ROOT_TOKEN}",
                              f"-dev-listen-address=127.0.0.1:{port}"],
                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     h = {"X-Vault-Token": ROOT_TOKEN}

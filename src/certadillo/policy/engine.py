@@ -141,10 +141,25 @@ def _parse_via_csr(subject_der: bytes = b"\x30\x00", extensions_der: bytes | Non
     return x509.load_der_x509_csr(csr)
 
 
+def _deep_merge(base: dict, over: dict) -> dict:
+    out = dict(base)
+    for k, v in over.items():
+        out[k] = _deep_merge(out[k], v) if isinstance(v, dict) and isinstance(out.get(k), dict) else v
+    return out
+
+
 def load_policies(path: str | None = None) -> dict:
-    if path:
-        return yaml.safe_load(Path(path).read_text())
-    return yaml.safe_load(resources.files("certadillo").joinpath("default_policies.yaml").read_text())
+    """The policy file, or the shipped defaults. A file with
+    `include_defaults: true` is merged over the shipped defaults (maps merge
+    key by key, lists and values replace), so a deployment can add issuers or
+    discovery sources without copying every profile."""
+    defaults = yaml.safe_load(resources.files("certadillo").joinpath("default_policies.yaml").read_text())
+    if not path:
+        return defaults
+    data = yaml.safe_load(Path(path).read_text()) or {}
+    if data.pop("include_defaults", False):
+        return _deep_merge(defaults, data)
+    return data
 
 
 def describe_cert_key(cert) -> tuple[str, int, str]:
