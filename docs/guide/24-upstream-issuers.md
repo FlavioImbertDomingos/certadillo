@@ -3,7 +3,8 @@
 Certadillo signs with its own CAs by default. It can also put another CA
 behind its registration authority: a public ACME CA for internet-facing names,
 DigiCert CertCentral for publicly trusted OV/EV certificates, AWS Private CA
-for workloads in AWS, or an existing EJBCA. Onboarding, scope checks, profiles,
+for workloads in AWS, an existing EJBCA, or a HashiCorp Vault or OpenBao PKI
+mount (see [Vault and OpenBao](28-vault-openbao.md)). Onboarding, scope checks, profiles,
 the policy tree, approvals, audit, inventory, alerts, renewal and push
 provisioning are the same whichever CA signs. Only the signing call differs.
 
@@ -47,6 +48,14 @@ issuers:
     end_entity_profile: CERTADILLO
     client_cert_ref: file:/run/secrets/ejbca-client.crt
     client_key_ref: file:/run/secrets/ejbca-client.key
+
+  openbao:
+    type: vault-pki                     # HashiCorp Vault or OpenBao
+    addr: https://bao.bank.internal:8200
+    mount: pki_int
+    policy: cel                         # OpenBao: profiles enforced inside the CA too; role on Vault
+    cel_domains: [bank.internal]
+    token_ref: file:/vault/agent/token
 ```
 
 A misconfigured issuer stops Certadillo at startup with the reason.
@@ -74,6 +83,7 @@ otherwise.
 | `digicert` | `POST /order/certificate/{product}` with `skip_approval`; immediate issuance with pre-validated org and domains, otherwise polled | `PUT /certificate/{id}/revoke` | Certadillo already ran policy and dual control, so CertCentral's own approval queue is skipped |
 | `aws-pca` | `IssueCertificate` with the validity the policy decided, then `GetCertificate` | `RevokeCertificate` | Standard AWS credential chain |
 | `ejbca` | `pkcs10enroll` with the configured CA and profiles | `PUT /v1/certificate/{issuer}/{serial}/revoke` | Client-certificate authentication |
+| `vault-pki` | `<mount>/sign/<role>`, or `<mount>/cel/sign/<prefix><profile>` with `policy: cel` | `<mount>/revoke` | Vault and OpenBao. CEL roles come from `certadillo issuers push-cel`; see [Vault and OpenBao](28-vault-openbao.md) |
 
 ## Seeing what is configured
 
@@ -108,4 +118,5 @@ The ACME driver is tested against Pebble, Let's Encrypt's test CA, with real
 dns-01 through Pebble's DNS test server, including revocation. AWS Private CA
 runs against moto. DigiCert CertCentral and EJBCA run against fakes of their
 REST APIs that sign with a throwaway CA, which also check that a CA adding a
-name or swapping the key is refused.
+name or swapping the key is refused. The `vault-pki` issuer runs against real
+Vault and OpenBao dev servers (`tests/test_vault_openbao.py`).
