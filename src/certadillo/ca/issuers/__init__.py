@@ -5,6 +5,7 @@
       digicert:    {type: digicert, product: ssl_basic, organization_id: 1234, api_key_ref: env:...}
       aws-pca:     {type: aws-pca, ca_arn: ..., region: us-east-1}
       ejbca:       {type: ejbca, url: ..., ca_name: ..., certificate_profile: ..., end_entity_profile: ...}
+      openbao:     {type: vault-pki, addr: ..., mount: pki_int, policy: cel, cel_domains: [...]}
 
 A profile's `issuer:` or a policy folder's `issuer` setting names one. The
 policy engine, scope checks, approvals, audit, inventory and alerts are the
@@ -37,7 +38,10 @@ def build(name: str, cfg: dict, settings=None):
     if kind == "ejbca":
         from certadillo.ca.issuers.ejbca import EjbcaIssuer
         return EjbcaIssuer(name, cfg, settings)
-    raise ValueError(f"issuer {name}: unknown type {kind!r} (acme, digicert, aws-pca, ejbca)")
+    if kind == "vault-pki":
+        from certadillo.ca.issuers.vault_pki import VaultPkiIssuer
+        return VaultPkiIssuer(name, cfg, settings)
+    raise ValueError(f"issuer {name}: unknown type {kind!r} (acme, digicert, aws-pca, ejbca, vault-pki)")
 
 
 def register_from_policies(policies: dict, settings=None) -> list[str]:
@@ -59,6 +63,7 @@ SAFE_FIELDS = {
     "digicert": ("product", "organization_id", "api_url", "validation"),
     "aws-pca": ("ca_arn", "region", "signing_algorithm", "template_arn"),
     "ejbca": ("url", "ca_name", "certificate_profile", "end_entity_profile"),
+    "vault-pki": ("addr", "mount", "policy", "role", "cel_role_prefix", "cel_domains", "namespace"),
 }
 
 

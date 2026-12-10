@@ -51,6 +51,27 @@ groups:
           summary: "CA {{ $labels.ca }} expires within a year; start the rollover ceremony"
           runbook_url: https://github.com/FlavioImbertDomingos/certadillo/blob/main/docs/RUNBOOK.md#caexpiring
 
+      - alert: IssuanceTruncated
+        expr: increase(certadillo_issuance_truncated_total[1h]) > 0
+        labels: {severity: critical}
+        annotations:
+          summary: "Certificates from CA {{ $labels.ca }} ({{ $labels.profile }}) are being cut short: the CA expires before their validity ends"
+          runbook_url: https://github.com/FlavioImbertDomingos/certadillo/blob/main/docs/RUNBOOK.md#issuancetruncated
+
+      - alert: UpstreamCAExpiring
+        expr: certadillo_upstream_ca_expiry_timestamp_seconds - time() < 180 * 86400
+        labels: {severity: critical}
+        annotations:
+          summary: "Upstream CA {{ $labels.subject }} ({{ $labels.via }}) expires within 180 days; certificates chained to it stop validating then"
+          runbook_url: https://github.com/FlavioImbertDomingos/certadillo/blob/main/docs/RUNBOOK.md#upstreamcaexpiring
+
+      - alert: UpstreamCAExpiringWithinYear
+        expr: (certadillo_upstream_ca_expiry_timestamp_seconds - time() < 365 * 86400) and (certadillo_upstream_ca_expiry_timestamp_seconds - time() >= 180 * 86400)
+        labels: {severity: warning}
+        annotations:
+          summary: "Upstream CA {{ $labels.subject }} ({{ $labels.via }}) expires within a year; renew it at its CA"
+          runbook_url: https://github.com/FlavioImbertDomingos/certadillo/blob/main/docs/RUNBOOK.md#upstreamcaexpiring
+
       - alert: CRLStale
         expr: time() - certadillo_crl_last_generated_timestamp_seconds{ca!="root-ca"} > 24 * 3600
         labels: {severity: critical}

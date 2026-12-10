@@ -22,6 +22,7 @@ from certadillo.db import (
     ApprovalRequest,
     Certificate,
     CertificateAuthority,
+    PolicyFolder,
     RenewalCampaign,
     Team,
     as_utc,
@@ -76,6 +77,8 @@ def evaluate(session, settings, policies: dict) -> list[Alert]:
         lab = labels_for(c)
         where = f" at {c.location}" if c.location else ""
         state = expiry_state(c.not_before, c.not_after, settings, now)
+        if c.source in ("discovered", "imported") and _is_ca(c.pem):
+            state = None  # a CA certificate gets UpstreamCAExpiring, with a CA's lead time
         if state == "expired":
             out.append(Alert(_fp("expired", c.fingerprint_sha256), "CertificateExpired", "critical",
                              f"{c.common_name}{where} expired {as_utc(c.not_after):%Y-%m-%d %H:%M} UTC", lab,
@@ -105,8 +108,10 @@ def evaluate(session, settings, policies: dict) -> list[Alert]:
         left = cert.not_valid_after_utc - now
         if left < timedelta(days=365):
             sev = "critical" if left < timedelta(days=180) else "warning"
-            out.append(Alert(_fp("ca", ca.name), "CAExpiring", sev, f"CA {ca.name} expires in {left.days} days",
-                             {"ca": ca.name}, runbook=RUNBOOK + "caexpiring"))
+            msg = (f"CA {ca.name} expired on {cert.not_valid_after_utc:%Y-%m-%d %H:%M} UTC"
+                   if left <= timedelta(0) else f"CA {ca.name} expires in {left.days} days")
+            out.append(Alert(_fp("ca", ca.name), "CAExpiring", sev, msg, {"ca": ca.name},
+                             runbook=RUNBOOK + "caexpiring"))
         if ca.signer_type == "offline":
             # the root CRL is signed in the offline ceremony and imported; warn a
             # month ahead so there is time to book the ceremony
@@ -133,6 +138,8 @@ def evaluate(session, settings, policies: dict) -> list[Alert]:
                          f"audit hash chain broken at event {chain['broken_at']}", {},
                          runbook=RUNBOOK + "auditchainbroken"))
 
+    out.extend(_issuing_ca_alerts(session, policies, now))
+    out.extend(_chain_ca_alerts(session, now, apps, teams))
     out.extend(_integrity_alerts(session, settings, now))
     out.extend(_ca_key_alerts(session, settings, policies))
 
@@ -367,3 +374,132 @@ def team_webhook_url(team, settings) -> str | None:
 
 def _team_notifier(url: str):
     return SlackNotifier(url) if "hooks.slack.com" in url else WebhookNotifier(url)
+
+
+# ------------------------------------------------------------------ issuing CAs running out
+def _is_ca(pem: str) -> bool:
+    try:
+        cert = x509.load_pem_x509_certificate(pem.encode())
+        return cert.extensions.get_extension_for_class(x509.BasicConstraints).value.ca
+    except (x509.ExtensionNotFound, ValueError):
+        return False
+
+
+def _issuing_ca_alerts(session, policies: dict, now) -> list[Alert]:
+    """Local issuance that has stopped, or is cutting certificates short.
+
+    A certificate cannot outlive the CA that signs it, so once every valid
+    issuing CA expires sooner than a profile's maximum validity, new
+    certificates of that profile come out shorter than asked, and on the CA's
+    last day they cannot be issued at all. This fires as soon as that window
+    opens, which for a 90-day profile is 90 days before the CA expires."""
+    from certadillo.ca.authority import max_local_validity, path_length, valid_issuing_cas
+
+    out: list[Alert] = []
+    longest = max_local_validity(policies)
+    valid = valid_issuing_cas(session, now)
+    issuing = [ca for ca in session.query(CertificateAuthority).filter_by(is_root=False) if path_length(ca) == 0]
+    if issuing and not valid:
+        out.append(Alert(_fp("noissuing"), "NoValidIssuingCA", "critical",
+                         "no issuing CA is valid: every one has expired or is not valid yet, so the local CA "
+                         "cannot issue or renew any certificate; create a successor issuing CA", {},
+                         runbook=RUNBOOK + "novalidissuingca"))
+    elif valid and longest:
+        profile, need = longest
+        ca, cert = max(valid, key=lambda t: t[1].not_valid_after_utc)
+        left = cert.not_valid_after_utc - now
+        if left < need:
+            out.append(Alert(_fp("truncate", ca.name), "IssuanceTruncated", "critical",
+                             f"issuing CA {ca.name} expires in {left.days} days, sooner than the {need.days}-day "
+                             f"maximum of profile {profile}: new certificates are being cut short, and none can be "
+                             f"issued after {cert.not_valid_after_utc:%Y-%m-%d %H:%M} UTC; create a successor issuing CA",
+                             {"ca": ca.name, "profile": profile}, runbook=RUNBOOK + "issuancetruncated"))
+    # a policy folder pinned to one issuing CA does not move to a successor on its own
+    by_name = {ca.name: ca for ca in issuing}
+    for folder in session.query(PolicyFolder).all():
+        pin = ((folder.settings or {}).get("issuing_ca") or {}).get("value")
+        ca = by_name.get(pin)
+        if ca is None:
+            continue
+        cert = x509.load_pem_x509_certificate(ca.cert_pem.encode())
+        left = cert.not_valid_after_utc - now
+        if left <= timedelta(0) or cert.not_valid_before_utc > now:
+            out.append(Alert(_fp("pinexpired", folder.id, ca.name), "PinnedIssuingCAUnusable", "critical",
+                             f"policy folder {folder.name} is pinned to issuing CA {ca.name}, which "
+                             + ("has expired" if left <= timedelta(0) else "is not valid yet")
+                             + "; its apps cannot get certificates until the folder points at a valid issuing CA",
+                             {"ca": ca.name, "folder": folder.name}, runbook=RUNBOOK + "novalidissuingca"))
+        elif longest and left < longest[1]:
+            out.append(Alert(_fp("pintruncate", folder.id, ca.name), "IssuanceTruncated", "critical",
+                             f"policy folder {folder.name} is pinned to issuing CA {ca.name}, which expires in "
+                             f"{left.days} days: its new certificates are being cut short; point the folder at a "
+                             f"successor issuing CA", {"ca": ca.name, "folder": folder.name},
+                             runbook=RUNBOOK + "issuancetruncated"))
+    return out
+
+
+# ------------------------------------------------------------------ CA certificates Certadillo does not hold
+def _chain_ca_alerts(session, now, apps: dict, teams: dict) -> list[Alert]:
+    """CA certificates that certificates in the inventory depend on, other
+    than Certadillo's own CAs (those get CAExpiring): the chains returned by
+    upstream issuers (Vault and OpenBao PKI, ACME CAs, DigiCert, AWS Private
+    CA, EJBCA) and CA certificates found by discovery or import. A leaf that
+    is in date still fails to validate once a CA above it expires, so these
+    warn a year ahead, like CAExpiring."""
+    from certadillo.ca.authority import fingerprint
+
+    own = {fingerprint(x509.load_pem_x509_certificate(ca.cert_pem.encode()))
+           for ca in session.query(CertificateAuthority).all()}
+    found: dict[str, dict] = {}
+
+    def entry(cert: x509.Certificate, fp: str) -> dict:
+        return found.setdefault(fp, {"cert": cert, "via": set(), "leaves": 0, "teams": set(), "locations": set()})
+
+    active = session.query(Certificate).filter(Certificate.status == "active").all()
+    for c in active:
+        if c.chain_pem:
+            try:
+                chain = x509.load_pem_x509_certificates(c.chain_pem.encode())
+            except ValueError:
+                continue
+            for ca_cert in chain:
+                fp = fingerprint(ca_cert)
+                if fp in own:
+                    continue
+                e = entry(ca_cert, fp)
+                e["via"].add(c.backend or c.source)
+                e["leaves"] += 1
+                app = apps.get(c.app_id) if c.app_id else None
+                if app and teams.get(app.team_id):
+                    e["teams"].add(teams[app.team_id].name)
+        elif c.source in ("discovered", "imported") and c.fingerprint_sha256 not in own and _is_ca(c.pem):
+            e = entry(x509.load_pem_x509_certificate(c.pem.encode()), c.fingerprint_sha256)
+            e["via"].add(c.source)
+            if c.location:
+                e["locations"].add(c.location)
+
+    out: list[Alert] = []
+    for fp, e in found.items():
+        cert = e["cert"]
+        left = cert.not_valid_after_utc - now
+        if left >= timedelta(days=365):
+            continue
+        sev = "critical" if left < timedelta(days=180) else "warning"
+        cn = cert.subject.get_attributes_for_oid(x509.NameOID.COMMON_NAME)
+        name = cn[0].value if cn else cert.subject.rfc4514_string()
+        via = ", ".join(sorted(e["via"]))
+        if left <= timedelta(0):
+            msg = f"CA certificate {name} ({via}) expired on {cert.not_valid_after_utc:%Y-%m-%d %H:%M} UTC"
+        else:
+            msg = f"CA certificate {name} ({via}) expires in {left.days} days"
+        if e["leaves"]:
+            msg += (f"; {e['leaves']} active certificate(s) chain to it"
+                    + (f" (teams: {', '.join(sorted(e['teams']))})" if e["teams"] else "")
+                    + " and stop validating when it expires, whatever their own dates; renew it at its CA")
+        elif e["locations"]:
+            msg += f"; found at {', '.join(sorted(e['locations']))}"
+        out.append(Alert(_fp("chainca", fp), "UpstreamCAExpiring", sev, msg,
+                         {"ca_fingerprint": fp, "subject": cert.subject.rfc4514_string(), "via": via,
+                          "not_after": cert.not_valid_after_utc.isoformat(), "certificates": str(e["leaves"])},
+                         runbook=RUNBOOK + "upstreamcaexpiring"))
+    return out

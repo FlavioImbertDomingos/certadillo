@@ -560,6 +560,12 @@ def create_app(settings: Settings | None = None, background: bool = True) -> Fas
         return JSONResponse({"error": "rate_limited", "message": str(e)}, 429,
                             headers={"Retry-After": str(e.retry_after)})
 
+    from certadillo.ca.authority import CAUnusable
+
+    @app.exception_handler(CAUnusable)
+    async def _ca_unusable(_r, e: CAUnusable):
+        return JSONResponse({"error": "ca_unavailable", "message": str(e)}, 503)
+
     from certadillo.egress import EgressDenied
 
     @app.exception_handler(EgressDenied)

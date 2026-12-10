@@ -18,6 +18,10 @@ curl -s -H "X-API-Key: $OPERATOR_KEY" $S/api/v1/alerts
 | `WeakCryptography` | warning | a found certificate has RSA under 2048 or a SHA-1/MD5 signature |
 | `UnmanagedCertificate` | info | a found certificate has no owning app |
 | `CAExpiring` | warning / critical | a CA certificate has under 365 / 180 days |
+| `IssuanceTruncated` | critical | every valid issuing CA expires sooner than the longest profile allows, so new certificates are cut short (or a folder is pinned to such a CA) |
+| `NoValidIssuingCA` | critical | no issuing CA is valid, so local issuance and renewal have stopped |
+| `PinnedIssuingCAUnusable` | critical | a policy folder is pinned to an issuing CA that has expired or is not valid yet |
+| `UpstreamCAExpiring` | warning / critical | a CA certificate Certadillo does not hold (in an upstream issuer's chain, or found by discovery or import) has under 365 / 180 days |
 | `CRLStale` | critical | an issuing CA's CRL was not re-signed for twice the CRL interval |
 | `AuditChainBroken` | critical | the audit hash chain fails verification |
 | `ApprovalPending` | warning | an approval has waited over 24 hours |
@@ -60,6 +64,8 @@ Each alert is sent when it starts, repeated every 4 hours (critical), 24 hours (
 | `certadillo_certificates` | gauge | status, source |
 | `certadillo_certificates_quantum_vulnerable` | gauge | key_type |
 | `certadillo_ca_expiry_timestamp_seconds` | gauge | ca |
+| `certadillo_upstream_ca_expiry_timestamp_seconds` | gauge | subject, fingerprint, via |
+| `certadillo_issuance_truncated_total` | counter | ca, profile |
 | `certadillo_crl_last_generated_timestamp_seconds` | gauge | ca |
 | `certadillo_alerts_active` | gauge | rule, severity |
 | `certadillo_audit_chain_valid` | gauge | |

@@ -35,6 +35,7 @@ Pick the protocol your client already speaks. They all go through the same onboa
 - [Post-quantum: ML-DSA certificates and the crypto-agility drill](27-post-quantum.md)
 - [Offline root ceremony: the root key never on the server](26-offline-root.md)
 - [Upstream issuers: Let's Encrypt and other ACME CAs, DigiCert, AWS Private CA, EJBCA](24-upstream-issuers.md)
+- [HashiCorp Vault and OpenBao: PKI issuer, CEL backstop, discovery and KV credentials](28-vault-openbao.md)
 - [The policy tree: folders with inherited and locked settings](23-policy-tree.md)
 - [Push provisioning: install certificates on F5, hosts, Kubernetes and ACM](22-push-provisioning.md)
 - [Discovery and inventory](12-discovery-inventory.md)
