@@ -47,6 +47,58 @@ jobs:
           docker run --rm -v "$PWD/deploy/prometheus:/p" --entrypoint promtool prom/prometheus:v3.5.0 check rules /p/rules/certadillo.rules.yml
           docker run --rm -v "$PWD/deploy/alertmanager:/a" --entrypoint amtool prom/alertmanager:v0.28.1 check-config /a/alertmanager.yml
 
+  secrets-engines:
+    # the Vault/OpenBao issuer, discovery source, KV credentials, Transit signer
+    # and shipped ACL policies against each product; CEL roles on OpenBao only
+    runs-on: ubuntu-latest
+    needs: test
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - engine: vault
+            version: "2.1.1"
+          - engine: openbao
+            version: "2.7.3"
+    env:
+      CERTADILLO_TEST_VAULT_BIN: ${{ matrix.engine == 'openbao' && 'bao' || 'vault' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: ${{ matrix.engine }} ${{ matrix.version }} (checksum-verified)
+        env:
+          ENGINE: ${{ matrix.engine }}
+          VERSION: ${{ matrix.version }}
+        run: |
+          cd /tmp
+          if [ "$ENGINE" = vault ]; then
+            curl -fsSLO "https://releases.hashicorp.com/vault/${VERSION}/vault_${VERSION}_linux_amd64.zip"
+            curl -fsSLO "https://releases.hashicorp.com/vault/${VERSION}/vault_${VERSION}_SHA256SUMS"
+            grep "linux_amd64.zip" "vault_${VERSION}_SHA256SUMS" | sha256sum -c -
+            unzip -q "vault_${VERSION}_linux_amd64.zip" vault && sudo mv vault /usr/local/bin/ && vault version
+          else
+            curl -fsSLO "https://github.com/openbao/openbao/releases/download/v${VERSION}/openbao_${VERSION}_linux_amd64.tar.gz"
+            curl -fsSLO "https://github.com/openbao/openbao/releases/download/v${VERSION}/checksums.txt"
+            grep " openbao_${VERSION}_linux_amd64.tar.gz$" checksums.txt | sha256sum -c -
+            tar xzf "openbao_${VERSION}_linux_amd64.tar.gz" bao && sudo mv bao /usr/local/bin/ && bao version
+          fi
+      - run: pip install -e ".[dev]"
+      - name: Issuer, discovery, KV credentials, ACL policies (and CEL roles on OpenBao)
+        # fails if a test was skipped for want of the binary, so the job cannot pass vacuously
+        run: |
+          set -o pipefail
+          pytest -rs tests/test_vault_openbao.py tests/test_vault_signer.py | tee /tmp/out.txt
+          ! grep -qE "binary not installed|dev server did not start" /tmp/out.txt
+      - name: OpenBao lab stack renders (deploy/docker-compose.openbao.yml)
+        if: matrix.engine == 'openbao'
+        run: |
+          cp deploy/.env.example deploy/.env
+          docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.openbao.yml --env-file deploy/.env config -q
+
   databases:
     # the whole suite on each production database, plus the migration and
     # least-privilege checks that only make sense on a server

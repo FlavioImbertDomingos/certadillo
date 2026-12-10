@@ -43,6 +43,7 @@ PAGES = [
     ("offline-root", "guide/26-offline-root.md", "Operate", "Offline root ceremony", "offlineroot"),
     ("post-quantum", "guide/27-post-quantum.md", "Operate", "Post-quantum and agility drills", None),
     ("upstream-issuers", "guide/24-upstream-issuers.md", "Operate", "Upstream issuers", "upstream"),
+    ("vault-openbao", "guide/28-vault-openbao.md", "Operate", "Vault and OpenBao", None),
     ("policy-tree", "guide/23-policy-tree.md", "Operate", "The policy tree", "policytree"),
     ("push-provisioning", "guide/22-push-provisioning.md", "Operate", "Push provisioning", "provision"),
     ("discovery", "guide/12-discovery-inventory.md", "Operate", "Discovery and inventory", "discover"),
