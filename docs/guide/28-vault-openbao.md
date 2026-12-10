@@ -148,6 +148,12 @@ Certadillo calls `<mount>/revoke`; the PKI engine has no revocation reasons, so
 the reason stays in Certadillo's audit log. OCSP and CRLs for these
 certificates come from the PKI mount, not from Certadillo.
 
+The mount's intermediate and root are not Certadillo's CAs, but they arrive in
+the chain of every certificate it issues there, and Certadillo watches them:
+`UpstreamCAExpiring` warns a year before either expires and goes critical at
+180 days. Renew the intermediate in the mount and set it as the default issuer
+before then; certificates issued afterwards carry the new chain.
+
 ## Role mode and CEL mode
 
 With `policy: role`, the PKI role is Vault's or OpenBao's only check on the

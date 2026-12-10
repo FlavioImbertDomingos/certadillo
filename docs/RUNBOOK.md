@@ -32,7 +32,8 @@ Discovery found a certificate with no owning app. Assign it: `POST /api/v1/certi
 A CA certificate expires within a year (critical within 180 days). Leaf certificates cannot outlive their issuer, so issuance lengths start shrinking.
 
 1. Create a new issuing CA through dual control: `POST /api/v1/cas {"name": "issuing-ca-2"}`, approved by a second person.
-2. New issuance uses the newest issuing CA. Keep the old CA publishing CRLs until its last leaf expires.
+2. New issuance uses the newest valid issuing CA that outlives the requested validity, and never an expired one. Keep the old CA publishing CRLs until its last leaf expires.
+3. Do this before IssuanceTruncated fires, which is when the CA has less life left than the longest profile.
 3. For the root, follow the root key ceremony below.
 
 ## CRLStale
@@ -44,6 +45,33 @@ The CRL for an issuing CA has not been re-signed for too long (built-in evaluato
 3. If signing fails, check the HSM session and PIN (see SigningLatencyHigh).
 
 For an offline root the message says so: its CRL can only be signed at the offline ceremony. Sign a new one (`certadillo offline-root crl`) and publish it with `certadillo ca import-crl` or `POST /api/v1/cas/root-ca/crl`. The alert starts 30 days before nextUpdate so there is time to book the ceremony. See [offline root ceremony](guide/26-offline-root.md).
+
+## IssuanceTruncated
+
+Every valid issuing CA expires sooner than the longest-lived profile allows, so new certificates come out shorter than requested: a certificate cannot outlive the CA that signs it. With a 90-day profile this starts 90 days before the CA expires, and on the CA's last day nothing can be issued. Prometheus raises the same alert from `certadillo_issuance_truncated_total`. The audit event of each shortened certificate carries `truncated_from_days`.
+
+1. Create a successor issuing CA through dual control: `POST /api/v1/cas {"name": "issuing-ca-2"}`, approved by a second person (or `certadillo ca create-issuing`, or `ca offline-csr` and `ca import-issuing` under an offline root).
+2. New certificates use the newest valid issuing CA that outlives the requested validity, so the alert clears once the successor exists. Nothing else to switch.
+3. If a policy folder pins `issuing_ca` to the old CA, point it at the successor; the alert names the folder.
+4. Move existing certificates early with a renewal campaign on the old CA if you want them off it before it expires.
+
+## NoValidIssuingCA
+
+No issuing CA is valid now: every one has expired, or the only one is not valid yet. The local CA cannot issue or renew anything; requests get HTTP 503 with `"error": "ca_unavailable"`. `PinnedIssuingCAUnusable` is the same situation for the apps of one policy folder pinned to an expired CA.
+
+1. Create a successor issuing CA as for IssuanceTruncated. If the root itself has expired, run the root key ceremony first.
+2. For `PinnedIssuingCAUnusable`, change the folder's `issuing_ca` to a valid CA, or remove the pin so its apps use the default.
+3. Certificates already issued under the expired CA stopped validating when it expired. Start a renewal campaign for them, payments and other critical paths first, so they renew under the successor.
+
+Certadillo never signs with an expired CA, so this is an outage of new issuance, not a stream of broken certificates.
+
+## UpstreamCAExpiring
+
+A CA certificate that Certadillo does not hold expires within a year (critical within 180 days): one in the chain an upstream issuer returned (Vault or OpenBao PKI, an ACME CA, DigiCert, AWS Private CA, EJBCA), or a CA certificate found by discovery or import. Certificates that chain to it stop validating when it expires, however long they have left themselves. The alert gives the number of active certificates and the teams that depend on it.
+
+1. Renew or replace the CA where it lives. For Vault or OpenBao, generate a new intermediate for the PKI mount, have it signed by its parent, and set it as the mount's default issuer; certificates issued after that carry the new chain.
+2. Re-issue the certificates that chain to the old one before it expires: a renewal campaign selects them, and ACME clients follow ARI.
+3. The alert clears when no active certificate chains to the expiring CA any more, or the CA has a later expiry.
 
 ## AuditChainBroken
 

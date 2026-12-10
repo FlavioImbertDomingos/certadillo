@@ -102,7 +102,10 @@ in the request and it must carry no DNS name the policy did not approve. A CA
 that changes either is treated as a failure and nothing is issued to the app.
 
 The certificate's chain from the upstream CA is stored with it and returned as
-`chain_pem`, and push provisioning installs that chain. OCSP and CRLs for these
+`chain_pem`, and push provisioning installs that chain. Every CA certificate in
+those chains is watched: `UpstreamCAExpiring` warns a year before one expires
+(critical at 180 days), with the number of certificates and teams that chain
+to it, because they stop validating when it expires whatever their own dates. OCSP and CRLs for these
 certificates come from the upstream CA, not from Certadillo.
 
 ## DNS providers for ACME

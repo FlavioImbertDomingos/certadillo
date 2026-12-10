@@ -213,6 +213,14 @@ def test_platform_issues_and_revokes_through_vault_or_openbao(server, tmp_path, 
         assert r.status_code == 201, r.text
         cert = r.json()
         assert cert["backend"] == "upstream" and f"{server.binary} test root" in cert["issuer"]
+        # the server's root, valid for a year, is in the stored chain and is watched like a local CA
+        from certadillo.alerting import evaluator
+        from certadillo.runtime import get_runtime
+
+        with get_runtime().platform() as p:
+            upstream = [a for a in evaluator.evaluate(p.s, p.settings, p.policies) if a.rule == "UpstreamCAExpiring"]
+        assert [a.labels["subject"] for a in upstream] == [f"CN={server.binary} test root"]
+        assert upstream[0].severity == "warning" and "(upstream)" in upstream[0].summary
         # Certadillo's own scope check still runs first
         _, bad = make_csr("www.other.bank.internal", dns=["www.other.bank.internal"])
         assert c.post("/api/v1/certificates", json={"csr_pem": bad}, headers=h).status_code == 422

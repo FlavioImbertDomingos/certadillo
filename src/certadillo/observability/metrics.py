@@ -13,6 +13,11 @@ from prometheus_client.core import GaugeMetricFamily
 ISSUANCE_TOTAL = Counter(
     "certadillo_issuance_total", "Certificate issuance attempts", ["profile", "protocol", "result"]
 )
+ISSUANCE_TRUNCATED = Counter(
+    "certadillo_issuance_truncated_total",
+    "Certificates cut short because the issuing CA expires before the requested validity ends",
+    ["ca", "profile"],
+)
 POLICY_VIOLATIONS = Counter("certadillo_policy_violations_total", "Rejected requests by policy rule", ["rule"])
 REVOCATIONS = Counter("certadillo_revocations_total", "Certificates revoked", ["reason"])
 OCSP_REQUESTS = Counter("certadillo_ocsp_requests_total", "OCSP responses served", ["status"])
@@ -66,6 +71,11 @@ class InventoryCollector:
         ca_exp = GaugeMetricFamily(
             "certadillo_ca_expiry_timestamp_seconds", "notAfter of each CA certificate", labels=["ca"]
         )
+        upstream_ca_exp = GaugeMetricFamily(
+            "certadillo_upstream_ca_expiry_timestamp_seconds",
+            "notAfter of each CA certificate in the chains of active certificates from upstream issuers",
+            labels=["subject", "fingerprint", "via"],
+        )
         crl_age = GaugeMetricFamily(
             "certadillo_crl_last_generated_timestamp_seconds", "Last CRL generation time", labels=["ca"]
         )
@@ -80,10 +90,22 @@ class InventoryCollector:
             teams = {t.id: t for t in s.query(Team).all()}
             tally: dict[tuple[str, str], int] = {}
             qv: dict[str, int] = {}
+            upstream: dict[str, tuple[str, str, float]] = {}
             for c in s.query(Certificate).all():
                 tally[(c.status, c.source)] = tally.get((c.status, c.source), 0) + 1
                 if c.status != "active":
                     continue
+                if c.chain_pem:
+                    from cryptography import x509 as _x509
+                    from cryptography.hazmat.primitives import hashes as _hashes
+
+                    try:
+                        for ca_cert in _x509.load_pem_x509_certificates(c.chain_pem.encode()):
+                            fp = ca_cert.fingerprint(_hashes.SHA256()).hex()
+                            upstream.setdefault(fp, (ca_cert.subject.rfc4514_string(), c.backend or c.source,
+                                                     ca_cert.not_valid_after_utc.timestamp()))
+                    except ValueError:
+                        pass
                 app = apps.get(c.app_id) if c.app_id else None
                 team = teams.get(app.team_id) if app else None
                 lv = [
@@ -101,6 +123,8 @@ class InventoryCollector:
                     qv[c.key_type] = qv.get(c.key_type, 0) + 1
             for (status, source), n in tally.items():
                 counts.add_metric([status, source], n)
+            for fp, (subject, via, ts) in upstream.items():
+                upstream_ca_exp.add_metric([subject, fp, via], ts)
             for kt, n in qv.items():
                 weak.add_metric([kt], n)
             for ca in s.query(CertificateAuthority).all():
@@ -122,7 +146,7 @@ class InventoryCollector:
             for d in s.query(AgilityDrill).filter_by(status="running").all():
                 drills.add_metric([d.name, d.target_ca], progress(s, d, now))
 
-        yield from (expiry, lifetime, counts, weak, ca_exp, crl_age, alerts, audit_ok, drills)
+        yield from (expiry, lifetime, counts, weak, ca_exp, upstream_ca_exp, crl_age, alerts, audit_ok, drills)
 
 
 _registered: InventoryCollector | None = None

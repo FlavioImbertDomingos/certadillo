@@ -10,7 +10,7 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.x509.oid import AuthorityInformationAccessOID, ExtendedKeyUsageOID, NameOID
 
 from certadillo.crypto.signers import SoftwareKeyStore, sign_x509
-from certadillo.observability.metrics import CRL_GENERATED
+from certadillo.observability.metrics import CRL_GENERATED, ISSUANCE_TRUNCATED
 from certadillo.db import Certificate, CertificateAuthority, as_utc
 from certadillo.policy.engine import EKU, Decision, describe_cert_key, describe_key
 
@@ -74,12 +74,28 @@ class CAService:
             raise LookupError(f"CA {name} not found")
         return ca
 
-    def default_issuing(self) -> CertificateAuthority:
-        """Newest CA that issues end-entity certificates (pathlen 0)."""
-        for ca in self.s.query(CertificateAuthority).filter_by(is_root=False).order_by(CertificateAuthority.id.desc()):
-            if path_length(ca) == 0:
-                return ca
-        raise LookupError("no issuing CA; run `certadillo init`")
+    def issuing_cas(self, now: datetime | None = None) -> list[tuple[CertificateAuthority, x509.Certificate]]:
+        return valid_issuing_cas(self.s, now)
+
+    def default_issuing(self, min_remaining: timedelta | None = None) -> CertificateAuthority:
+        """The issuing CA for a new certificate: the newest valid one that
+        lives at least `min_remaining` longer, so the certificate is not cut
+        short. When none does, the valid CA that expires last (issue() then
+        shortens the certificate and counts it). Never an expired CA."""
+        now = datetime.now(timezone.utc)
+        valid = self.issuing_cas(now)
+        if not valid:
+            any_issuing = any(path_length(ca) == 0 for ca in self.s.query(CertificateAuthority).filter_by(is_root=False))
+            if any_issuing:
+                raise CAUnusable("every issuing CA has expired or is not valid yet; create a successor "
+                                 "(POST /api/v1/cas, approved by a second person) or import one")
+            raise LookupError("no issuing CA; run `certadillo init`")
+        if min_remaining:
+            for ca, cert in valid:
+                if cert.not_valid_after_utc - now >= min_remaining:
+                    return ca
+            return max(valid, key=lambda t: t[1].not_valid_after_utc)[0]
+        return valid[0][0]
 
     def check_can_sign_ca(self, parent: CertificateAuthority) -> int | None:
         """Return the parent's pathlen, refusing parents that cannot have sub-CAs."""
@@ -354,11 +370,19 @@ class CAService:
         ca: CertificateAuthority | None = None,
         app_id: int | None = None,
     ) -> Certificate:
-        ca = ca or self.default_issuing()
+        ca = ca or self.default_issuing(min_remaining=decision.validity)
         ca_cert = x509.load_pem_x509_certificate(ca.cert_pem.encode())
         pub = csr.public_key()
         now = datetime.now(timezone.utc)
+        if not ca_cert.not_valid_before_utc <= now < ca_cert.not_valid_after_utc:
+            # A certificate from an expired CA fails everywhere; one from a CA
+            # not valid yet fails until it is. Refuse instead of handing it out.
+            state = "expired" if now >= ca_cert.not_valid_after_utc else "is not valid yet"
+            raise CAUnusable(f"issuing CA {ca.name} {state} ({ca_cert.not_valid_after_utc:%Y-%m-%d %H:%M} UTC); "
+                             "point the policy folder at a valid issuing CA or create a successor")
         not_after = min(now + decision.validity, ca_cert.not_valid_after_utc)
+        if not_after < now + decision.validity:
+            ISSUANCE_TRUNCATED.labels(ca=ca.name, profile=decision.profile).inc()
         subject_attrs = [x509.NameAttribute(NameOID.ORGANIZATION_NAME, self.settings.org_name)]
         if decision.common_name:
             subject_attrs.append(x509.NameAttribute(NameOID.COMMON_NAME, decision.common_name[:64]))
@@ -495,6 +519,41 @@ class CAService:
                 return ca.crl_der
         self.generate_crl(ca, next_update_hours=24 * 30 if ca.is_root else 24)
         return ca.crl_der
+
+
+def valid_issuing_cas(session, now: datetime | None = None) -> list[tuple[CertificateAuthority, x509.Certificate]]:
+    """CAs that issue end-entity certificates (pathlen 0) and are valid now,
+    newest first. A CA that has expired, or whose validity has not started
+    yet, is left out."""
+    now = now or datetime.now(timezone.utc)
+    out = []
+    for ca in session.query(CertificateAuthority).filter_by(is_root=False).order_by(CertificateAuthority.id.desc()):
+        if path_length(ca) != 0:
+            continue
+        cert = x509.load_pem_x509_certificate(ca.cert_pem.encode())
+        if cert.not_valid_before_utc <= now < cert.not_valid_after_utc:
+            out.append((ca, cert))
+    return out
+
+
+def max_local_validity(policies: dict) -> tuple[str, timedelta] | None:
+    """(profile, validity) of the longest-lived profile the local CAs sign."""
+    best = None
+    for name, prof in (policies.get("profiles") or {}).items():
+        if prof.get("issuer", "local") != "local":
+            continue
+        if "max_validity_hours" in prof:
+            v = timedelta(hours=prof["max_validity_hours"])
+        else:
+            v = timedelta(days=prof.get("max_validity_days", 0))
+        if best is None or v > best[1]:
+            best = (name, v)
+    return best
+
+
+class CAUnusable(RuntimeError):
+    """No issuing CA can sign right now (expired, or not valid yet). The API
+    answers 503: the request is fine, the platform cannot serve it."""
 
 
 def path_length(ca: CertificateAuthority) -> int | None:

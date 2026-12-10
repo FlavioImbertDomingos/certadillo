@@ -27,6 +27,7 @@ from certadillo.db import (
     PolicyFolder,
     Principal,
     Team,
+    as_utc,
 )
 from certadillo.observability.metrics import ISSUANCE_TOTAL, POLICY_VIOLATIONS, REVOCATIONS
 from certadillo.policy.engine import PolicyEngine, PolicyError, grade_certificate
@@ -718,10 +719,12 @@ class Platform:
             self.s.flush()
         row.protocol = protocol
         ISSUANCE_TOTAL.labels(profile=decision.profile, protocol=protocol, result="issued").inc()
-        record(self.s, actor.name, "certificate.issue", row.serial_hex, {
-            "app": app.name, "profile": decision.profile, "protocol": protocol, "backend": row.backend,
-            "sans": row.sans, "not_after": row.not_after.isoformat(),
-        })
+        detail = {"app": app.name, "profile": decision.profile, "protocol": protocol, "backend": row.backend,
+                  "sans": row.sans, "not_after": row.not_after.isoformat()}
+        if as_utc(row.not_after) - as_utc(row.not_before) < decision.validity:
+            # cut short to the issuing CA's own expiry (IssuanceTruncated alert)
+            detail["truncated_from_days"] = decision.validity.days
+        record(self.s, actor.name, "certificate.issue", row.serial_hex, detail)
         return row
 
     def renew(self, actor: Actor, cert_id: int, csr_pem: str, protocol: str = "rest") -> Certificate | ApprovalRequest:
