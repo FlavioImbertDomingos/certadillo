@@ -446,7 +446,7 @@ def test_shipped_agent_config_logs_in_and_gets_only_app_rights(tmp_path, vault, 
               .replace("/etc/certadillo/vault-secret-id", str(tmp_path / "secret-id"))
               .replace("/run/certadillo/vault-token", str(tmp_path / "token")))
     (tmp_path / "agent.hcl").write_text(cfg)
-    agent = subprocess.Popen(["vault", "agent", f"-config={tmp_path / 'agent.hcl'}"],
+    agent = subprocess.Popen([VAULT_BIN, "agent", f"-config={tmp_path / 'agent.hcl'}"],
                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
         for _ in range(100):
