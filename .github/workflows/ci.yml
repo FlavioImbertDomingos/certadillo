@@ -12,6 +12,7 @@ jobs:
   test:
     runs-on: ubuntu-latest
     strategy:
+      fail-fast: false  # one Python version failing must not hide the other's result
       matrix:
         python: ["3.11", "3.12"]
     steps:
@@ -41,7 +42,21 @@ jobs:
           go install github.com/letsencrypt/pebble/v2/cmd/pebble-challtestsrv@v2.9.0
       - run: pip install -e ".[dev,hsm]" ruff
       - run: ruff check .
-      - run: pytest
+      - name: pytest
+        # The test names and errors of failures also go into annotations and the
+        # job summary, which anyone can read without signing in (logs need a login).
+        run: |
+          set -o pipefail
+          pytest -rfE --tb=short 2>&1 | tee /tmp/pytest.txt
+      - name: Report failed tests
+        if: failure()
+        run: |
+          [ -f /tmp/pytest.txt ] || exit 0
+          grep -E '^(FAILED|ERROR) ' /tmp/pytest.txt | head -30 | while IFS= read -r line; do
+            printf '::error title=pytest (%s)::%s\n' "${{ matrix.python }}" "${line:0:900}"
+          done
+          { echo '### Failed tests'; echo '```'; grep -E '^(FAILED|ERROR) ' /tmp/pytest.txt | head -50
+            echo; grep -E '^E  ' /tmp/pytest.txt | head -80; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Validate Prometheus rules and Alertmanager config
         run: |
           docker run --rm -v "$PWD/deploy/prometheus:/p" --entrypoint promtool prom/prometheus:v3.5.0 check rules /p/rules/certadillo.rules.yml
