@@ -1,42 +1,52 @@
+# One pull request per ecosystem per week. Minor and patch updates are grouped
+# together; a major version gets a pull request of its own, because it is the
+# one that needs reading. Monday morning (Phoenix time), so the week starts
+# with the updates and CI has run before anyone looks.
 # Actions are pinned to commit SHAs; Dependabot keeps the pins and the version comments current.
 version: 2
 updates:
   - package-ecosystem: github-actions
     directory: /
-    schedule:
-      interval: weekly
+    schedule: {interval: weekly, day: monday, time: "06:00", timezone: America/Phoenix}
     groups:
       actions:
         patterns: ["*"]
   - package-ecosystem: pip
     directory: /
-    schedule:
-      interval: weekly
+    schedule: {interval: weekly, day: monday, time: "06:00", timezone: America/Phoenix}
+    groups:
+      python:
+        patterns: ["*"]
+        update-types: [minor, patch]
     ignore:
       # botocore requires python-dateutil<3; a newer major breaks the image's pip check
       - dependency-name: python-dateutil
         versions: [">=3"]
-  - package-ecosystem: docker
-    directory: /
-    schedule:
-      interval: weekly
-  - package-ecosystem: docker-compose
-    directory: /deploy
-    schedule:
-      interval: weekly
-    ignore:
-      # a PostgreSQL major version needs pg_upgrade of the existing volume (and 18 moved the
-      # data directory); upgrade it on purpose, not from a bot pull request
-      - dependency-name: postgres
-        update-types: ["version-update:semver-major"]
   # the hash-pinned lock the image installs from (pip-compile --generate-hashes)
   - package-ecosystem: pip
     directory: /requirements
-    schedule:
-      interval: weekly
+    schedule: {interval: weekly, day: monday, time: "06:00", timezone: America/Phoenix}
     groups:
       image-dependencies:
         patterns: ["*"]
     ignore:
       - dependency-name: python-dateutil
         versions: [">=3"]
+  - package-ecosystem: docker
+    directory: /
+    schedule: {interval: weekly, day: monday, time: "06:00", timezone: America/Phoenix}
+    groups:
+      base-image:
+        patterns: ["*"]
+  - package-ecosystem: docker-compose
+    directory: /deploy
+    schedule: {interval: weekly, day: monday, time: "06:00", timezone: America/Phoenix}
+    groups:
+      compose-images:
+        patterns: ["*"]
+        update-types: [minor, patch]
+    ignore:
+      # a PostgreSQL major version needs pg_upgrade of the existing volume (and 18 moved the
+      # data directory); upgrade it on purpose, not from a bot pull request
+      - dependency-name: postgres
+        update-types: ["version-update:semver-major"]
