@@ -662,6 +662,33 @@ def db_harden(app_role):
         raise click.ClickException(str(exc)) from None
 
 
+@main.command("mcp")
+@click.option("--server", envvar="CERTADILLO_SERVER", required=True, help="Certadillo's base URL")
+@click.option("--api-key", envvar="CERTADILLO_API_KEY", help="prefer --api-key-file or the variable")
+@click.option("--api-key-file", envvar="CERTADILLO_API_KEY_FILE", type=click.Path(path_type=Path, exists=True, dir_okay=False))
+@click.option("--allow-role", "allow_roles", multiple=True,
+              type=click.Choice(["auditor", "approver", "operator", "admin"]),
+              help="accept a key with this role too (default: auditor only)")
+def mcp(server, api_key, api_key_file, allow_roles):
+    """Read-only MCP server for AI agents, over stdin and stdout.
+
+    An MCP client starts this command; you do not run it by hand. It calls the
+    REST API with the given key (an auditor key by default) and can only read.
+    See docs/guide/29-mcp.md.
+    """
+    from certadillo import mcp_server
+
+    key = _resolve_key(api_key, api_key_file)
+    api = mcp_server.ReadOnlyAPI(_client(server, key))
+    allowed = tuple(dict.fromkeys(("auditor", *allow_roles)))
+    try:
+        me = mcp_server.check_role(api, allowed)
+    except mcp_server.ToolError as exc:
+        raise click.ClickException(str(exc)) from None
+    click.echo(f"certadillo mcp: read-only, as {me.get('name')} ({me.get('role')}) on {server}", err=True)
+    mcp_server.serve(mcp_server.Server(api))
+
+
 @main.group()
 def issuers():
     """Upstream issuers configured in the policy file."""

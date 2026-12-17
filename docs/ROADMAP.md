@@ -14,11 +14,11 @@ interface it plugs into so contributors can pick one up.
 | [Security hardening](#security-hardening-from-the-threat-model) | Done except a separate signing service | 9 of 10 |
 | [Phase 7: enterprise CLM features](#phase-7-enterprise-clm-features) | Core features, console, code signing and SSH key discovery done; IIS/NetScaler/Key Vault push, native signing clients, SSH key rotation and follow-ups open | 8 of 15 |
 | [CA lifecycle: intermediates that do not expire unnoticed](#ca-lifecycle-intermediates-that-do-not-expire-unnoticed) | Issuance guards and upstream CA expiry done; approve-ahead rollover, alert owners, root rollover, custodians and dependency checks open | 2 of 7 |
-| [AI assistant: proposes, people approve](#ai-assistant-proposes-people-approve) | Not started | 0 of 10 |
+| [AI assistant: proposes, people approve](#ai-assistant-proposes-people-approve) | Read-only MCP server done; the assistant role, proposals and the rest open | 1 of 10 |
 | [Phase 4: workload identity](#phase-4-workload-identity) | Not started | 0 of 3 |
 | [Phase 5: post-quantum](#phase-5-post-quantum) | ML-DSA issuance and the agility drill done; composite certificates and hybrid key exchange tracking open | 2 of 4 |
 | [Phase 6: production hardening](#phase-6-production-hardening) | Done | 8 of 8 |
-| Total | | 45 of 83 |
+| Total | | 46 of 83 |
 
 Below, every item is marked done (shipped and tested) or open (not built
 yet). GitHub shows them as ticked and empty checkboxes, the knowledge base as
@@ -306,14 +306,18 @@ certificate cannot make it do anything a person would not approve.
 Not planned: the agent issuing, revoking or renewing certificates, changing
 policy, approving anything, or taking part in a key ceremony.
 
-- [ ] **Read-only MCP server.** `certadillo mcp` exposes inventory search,
+- [x] **Read-only MCP server** (December 2026). `certadillo mcp` exposes inventory search,
   certificate and chain details, open alerts, the effective policy of an app,
   a dry-run policy check that explains a refusal, issuers, AD CS findings,
   renewal campaign and drill status, and audit search, as MCP tools. It calls
   the REST API with its own credential rather than reading the database, so
-  roles, scope, rate limits and audit apply in one place. Any MCP client
-  (Claude, an IDE, an in-house agent) can use it, and Certadillo does not embed
-  a model. Interface: a new `certadillo/mcp/` package over the API client.
+  roles, scope, rate limits and request logging apply in one place. Any MCP
+  client (Claude, an IDE, an in-house agent) can use it, and Certadillo does
+  not embed a model. It refuses keys other than `auditor` unless told
+  otherwise, its HTTP client sends only reads plus the dry-run policy check
+  (`POST /api/v1/policy/check`, new), and each request names its tool in the
+  request log. Thirteen tools; tested against the live app and through the
+  official MCP SDK. See [AI agents](guide/29-mcp.md).
 - [ ] **An `assistant` role and agent identity.** A principal role that can
   read and propose, never approve, and cannot be named as operator or witness
   in a ceremony. Its own API key or OIDC client, so it never acts as a person.

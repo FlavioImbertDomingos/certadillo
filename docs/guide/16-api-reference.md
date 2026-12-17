@@ -29,7 +29,8 @@ Authenticate with `X-API-Key: <key>` or `Authorization: Bearer <key>`. Errors ar
 | `GET` | `/api/v1/integrations/servicenow/requests` | admin, operator, approver, auditor | requests from ServiceNow, their status and undelivered work notes |
 | `POST` | `/api/v1/certificates` | app; admin, operator with app_id | request a certificate from a CSR |
 | `GET` | `/api/v1/certificates` | any authenticated (apps see their own) | list: `status`, `source`, `app_id`, `expiring_within_days`, `renewal_due`, `limit` |
-| `GET` | `/api/v1/certificates/{cert_id}` | any authenticated (apps see their own) | one certificate with PEM |
+| `GET` | `/api/v1/certificates/{cert_id}` | any authenticated (apps see their own) | one certificate with PEM and `chain_pem` (the CAs above it) |
+| `POST` | `/api/v1/policy/check` | admin, operator, approver, auditor; app (own) | dry run: the policy decision for a CSR from an app, without issuing or recording anything |
 | `POST` | `/api/v1/certificates/{cert_id}/renew` | app (own); admin, operator | renew with a new CSR |
 | `POST` | `/api/v1/certificates/{cert_id}/revoke` | app (own); admin, operator | revoke (`reason`, `change_ref`) |
 | `POST` | `/api/v1/certificates/{cert_id}/assign` | admin, operator | give a found certificate an owning app |
@@ -64,7 +65,7 @@ Authenticate with `X-API-Key: <key>` or `Authorization: Bearer <key>`. Errors ar
 | `GET` | `/api/v1/alerts` | admin, operator, approver, auditor | open alerts (`include_resolved`) |
 | `GET` | `/api/v1/leaders` | admin, operator, auditor | which replica holds each background task's lease |
 | `POST` | `/api/v1/alerts/evaluate` | admin, operator | publish due CRLs and evaluate alerts now |
-| `GET` | `/api/v1/audit` | admin, operator, approver, auditor | audit events, newest first (`limit`) |
+| `GET` | `/api/v1/audit` | admin, operator, approver, auditor | audit events, newest first (`limit`, `action` prefix, `actor`, `target`, `since`) |
 | `GET` | `/api/v1/audit/verify` | admin, operator, approver, auditor | verify the audit hash chain |
 | `GET` | `/api/v1/audit/head` | admin, auditor | the current chain head as a signed anchor, for an external monitor |
 | `POST` | `/api/v1/audit/anchor` | admin | send the chain head to the configured anchor file or URL now |

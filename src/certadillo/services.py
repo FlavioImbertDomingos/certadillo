@@ -615,6 +615,48 @@ class Platform:
         decision = self.engine.evaluate(csr, profile, app.allowed_domains, days, hours, prev_fp, pop_verified)
         return folders.apply(folders.effective(self.s, app.folder_id), decision, csr, days, hours)
 
+    def check_request(self, actor: Actor, app_id: int, csr_pem: str, profile: str | None = None,
+                      days: int | None = None, hours: int | None = None) -> dict:
+        """What request_certificate would decide for this CSR, without issuing,
+        recording, counting or spending the app's rate limit. For people and
+        read-only tools (the MCP server) that want to explain a refusal or
+        test a CSR before sending it."""
+        actor.require("admin", "operator", "approver", "auditor", "app")
+        app = self.s.get(App, app_id)
+        if app is None or (actor.role == "app" and actor.app_id != app_id):
+            raise NotFound("app not found")
+        profile = profile or app.profile
+        out = {"app": app.name, "app_status": app.status, "profile": profile, "allowed": False, "violations": []}
+        blocks = []
+        if app.status != "active":
+            blocks.append(("app_status", f"app is {app.status}"))
+        if not integrity.verify(app):
+            blocks.append(("app_integrity", "this app failed its integrity check (changed outside Certadillo)"))
+        if profile != app.profile:
+            blocks.append(("profile_not_onboarded", f"app is onboarded for '{app.profile}', not '{profile}'"))
+        try:
+            csr = x509.load_pem_x509_csr(csr_pem.encode())
+        except (ValueError, AttributeError):
+            blocks.append(("csr_format", "CSR is not valid PEM PKCS#10"))
+            csr = None
+        if csr is not None and profile in self.policies.get("profiles", {}):
+            try:
+                d = self._evaluate(csr, app, profile, days, hours)
+                prof = self.policies["profiles"][profile]
+                out["decision"] = {
+                    "validity_days": round(d.validity.total_seconds() / 86400, 2), "dns_names": d.dns_names,
+                    "uris": d.uris, "emails": d.emails, "upns": d.upns, "common_name": d.common_name,
+                    "dual_control": d.dual_control,
+                    "issuer": d.issuer or prof.get("issuer", "local"), "issuing_ca": d.ca,
+                }
+            except PolicyError as e:
+                blocks.extend(e.violations)
+        out["violations"] = [{"rule": r, "message": m} for r, m in blocks]
+        out["allowed"] = not blocks
+        if out["allowed"] and out["decision"]["dual_control"]:
+            out["note"] = "allowed, but issuance waits for a second person's approval"
+        return out
+
     def request_certificate(self, actor: Actor, app_id: int, csr_pem: str | None, profile: str | None = None,
                             days: int | None = None, hours: int | None = None, protocol: str = "rest",
                             previous: Certificate | None = None,
