@@ -146,3 +146,22 @@ def test_acme_gets_a_rate_limited_problem_and_the_order_stays_ready(tmp_path, mo
         assert r.status_code == 429 and r.json()["type"] == "urn:ietf:params:acme:error:rateLimited"
         assert int(r.headers["Retry-After"]) > 0
         assert a.post(order_url, None).json()["status"] == "ready"
+
+
+def test_an_outbound_call_never_builds_a_second_runtime(tmp_path, monkeypatch):
+    """The allow-list lookup used to call get_runtime(), which builds a runtime
+    with default settings (a database and CA under ./.certadillo) when called
+    before one exists, as during startup when CA keys are made in Vault."""
+    import certadillo.runtime as runtime
+    from certadillo import egress
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(runtime, "_rt", None)
+    monkeypatch.setattr(runtime, "_starting", None)
+    assert egress._allow_list() == []
+    assert not (tmp_path / ".certadillo").exists()
+    # while a runtime is being started, its own allow-list applies
+    monkeypatch.setattr(runtime, "_starting", make_settings(tmp_path / "d", egress_allow=["vault.bank.internal"]))
+    assert egress._allow_list() == ["vault.bank.internal"]
+    with pytest.raises(egress.EgressDenied):
+        egress.check("https://evil.example/x", "vault")
