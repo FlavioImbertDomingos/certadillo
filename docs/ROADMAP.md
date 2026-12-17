@@ -12,11 +12,13 @@ interface it plugs into so contributors can pick one up.
 | [Phase 3: more issuers and inventory connectors](#phase-3-more-issuers-and-inventory-connectors) | Four issuers and keycensus done; Google CAS and four inventory imports open | 5 of 10 |
 | [Phase 3.5: zero-trust access](#phase-35-zero-trust-access) | Done (console SSO shipped in Phase 6) | 4 of 4 |
 | [Security hardening](#security-hardening-from-the-threat-model) | Done except a separate signing service | 9 of 10 |
-| [Phase 7: enterprise CLM features](#phase-7-enterprise-clm-features) | Core features, console, code signing and SSH key discovery done; IIS/NetScaler/Key Vault push, native signing clients, SSH key rotation and follow-ups open | 7 of 14 |
+| [Phase 7: enterprise CLM features](#phase-7-enterprise-clm-features) | Core features, console, code signing and SSH key discovery done; IIS/NetScaler/Key Vault push, native signing clients, SSH key rotation and follow-ups open | 8 of 15 |
+| [CA lifecycle: intermediates that do not expire unnoticed](#ca-lifecycle-intermediates-that-do-not-expire-unnoticed) | Issuance guards and upstream CA expiry done; approve-ahead rollover, alert owners, root rollover, custodians and dependency checks open | 2 of 7 |
+| [AI assistant: proposes, people approve](#ai-assistant-proposes-people-approve) | Read-only MCP server done; the assistant role, proposals and the rest open | 1 of 10 |
 | [Phase 4: workload identity](#phase-4-workload-identity) | Not started | 0 of 3 |
 | [Phase 5: post-quantum](#phase-5-post-quantum) | ML-DSA issuance and the agility drill done; composite certificates and hybrid key exchange tracking open | 2 of 4 |
 | [Phase 6: production hardening](#phase-6-production-hardening) | Done | 8 of 8 |
-| Total | | 42 of 65 |
+| Total | | 46 of 83 |
 
 Below, every item is marked done (shipped and tested) or open (not built
 yet). GitHub shows them as ticked and empty checkboxes, the knowledge base as
@@ -175,6 +177,13 @@ Done (November 2026), in the API, the CLI and the knowledge base:
 - [x] **Public and enterprise CA drivers.** ACME CAs (dns-01 through RFC 2136
   or an HTTP hook, EAB), DigiCert CertCentral, AWS Private CA and EJBCA,
   routed per profile or per policy folder. See [Upstream issuers](guide/24-upstream-issuers.md).
+- [x] **Vault and OpenBao, both supported and tested** (December 2026). A
+  configurable `vault-pki` issuer and discovery source; on OpenBao the
+  profiles compile into CEL roles (`certadillo issuers push-cel`) so the rules
+  hold inside the CA for direct callers too; least-privilege ACL policies
+  shipped and loaded by the tests; an OpenBao Compose lab
+  (`make up-openbao`); a CI job per product. See
+  [Vault and OpenBao](guide/28-vault-openbao.md).
 - [x] **Wider discovery.** A host agent for PEM, DER, PKCS#12, JKS and the
   Windows store that flags world-readable private keys; AWS ACM, Azure Key
   Vault and GCP Certificate Manager on a schedule; Certificate Transparency
@@ -222,6 +231,141 @@ Smaller follow-ups to the four shipped features:
 - [ ] Per-folder notification contacts.
 - [ ] More issuers: Sectigo, Entrust; DNS provider APIs (Route 53, Azure DNS, Cloudflare) for ACME.
 - [ ] A signed agent package with a systemd unit and a Windows service.
+
+## CA lifecycle: intermediates that do not expire unnoticed
+
+From a review (December 2026) of a well-known outage pattern: every leaf
+certificate is renewed automatically and in date, the intermediate above them
+expires, and the tool that would renew it cannot authenticate because its own
+credential chains to the intermediate that just expired. Each item names what
+Certadillo does today and what closes the gap.
+
+- [x] **Never sign with an expired CA, and say when certificates are cut
+  short** (December 2026). The issuing CA for a new certificate is the newest
+  valid one that outlives the requested validity, never an expired one or one
+  not valid yet; a policy folder pinned to an expired CA gets HTTP 503 instead
+  of certificates born expired. A certificate shortened to its CA's expiry is
+  counted (`certadillo_issuance_truncated_total`) and marked in the audit
+  trail. Alerts: `IssuanceTruncated` once every valid issuing CA expires
+  sooner than the longest profile, `NoValidIssuingCA`, `PinnedIssuingCAUnusable`.
+  Interface: `CAService.default_issuing()`, `alerting/evaluator.py`.
+- [x] **Watch the CAs Certadillo does not hold** (December 2026).
+  `UpstreamCAExpiring` warns a year ahead (critical at 180 days, and once
+  expired) about each CA certificate in the chains returned by upstream
+  issuers (Vault and OpenBao PKI, ACME CAs, DigiCert, AWS Private CA, EJBCA)
+  and about CA certificates found by discovery or import, with the number of
+  active certificates and teams that depend on it; also exported as
+  `certadillo_upstream_ca_expiry_timestamp_seconds` with Prometheus rules.
+  Tested against real Vault and OpenBao roots.
+- [ ] **Approve-ahead rollover of issuing CAs.** Today a successor needs a
+  second person at the time it is created, by design: the application's own
+  token cannot sign with the root, so a compromised server cannot mint an
+  intermediate. Keep that, but move the approval months earlier: when an
+  issuing CA passes half its life, open a ceremony task naming the people who
+  must act; create the successor then and hold it unused; switch to it
+  automatically once the old CA has less life left than the longest profile;
+  keep the old CA publishing CRLs until its last certificate expires. Offline
+  roots follow the same flow with `ca offline-csr` and `ca import-issuing`.
+  Interface: `CAService`, approvals, a scheduled housekeeping step.
+- [ ] **Alerts say who acts.** Every CA expiry alert says either "renews
+  automatically, last done on DATE" or "needs a person" with that person's
+  name: an owner per CA (and per upstream issuer), shown in the console and
+  the alert labels, so a closed alert cannot rest on an assumption.
+- [ ] **Root lead time and root rollover.** A root embedded in apps, devices
+  and trust stores needs years of warning, not one: a separate threshold for
+  roots (default three years). Root rollover tooling: a new root
+  cross-signed by the old one (and the reverse link certificate), published
+  alongside it so clients move over gradually.
+- [ ] **Custodians and the emergency unlock.** A register of who holds each
+  break-glass secret (HSM PINs and partitions, the offline-root passphrase,
+  Vault or OpenBao unseal or recovery shares), an alert when a holder leaves
+  (from the IdP or SCIM) so the secret is re-split that week, and a yearly
+  emergency-unlock drill tracked like the crypto-agility drill.
+- [ ] **No renewal path that depends on itself.** Document the circular
+  dependencies to avoid (Vault Agent or OpenBao Agent logging in with a
+  certificate Certadillo issued; EST devices that can only re-enroll with a
+  certificate under the expiring CA) and warn at startup when Certadillo's own
+  credentials, such as its Vault token's login certificate or its TLS
+  certificate, chain to one of its own CAs.
+
+## AI assistant: proposes, people approve
+
+An agent (a language model in a loop with tools) helps with the work around
+certificates that is messy and human today: finding owners, triaging alerts,
+explaining refusals, collecting audit evidence. Renewal, CA selection,
+issuance and push provisioning stay deterministic; a model adds nothing there
+but a way to be wrong.
+
+The design rule: the agent is an untrusted client of Certadillo's API, not part
+of it. It has its own identity, reads by default, and every change it wants
+goes to the approval queue for a person. It never holds or sees CA keys,
+push-target credentials or Vault tokens, and it is never an approver. Its
+permissions are the main defence against prompt injection: text it reads in a
+certificate cannot make it do anything a person would not approve.
+
+Not planned: the agent issuing, revoking or renewing certificates, changing
+policy, approving anything, or taking part in a key ceremony.
+
+- [x] **Read-only MCP server** (December 2026). `certadillo mcp` exposes inventory search,
+  certificate and chain details, open alerts, the effective policy of an app,
+  a dry-run policy check that explains a refusal, issuers, AD CS findings,
+  renewal campaign and drill status, and audit search, as MCP tools. It calls
+  the REST API with its own credential rather than reading the database, so
+  roles, scope, rate limits and request logging apply in one place. Any MCP
+  client (Claude, an IDE, an in-house agent) can use it, and Certadillo does
+  not embed a model. It refuses keys other than `auditor` unless told
+  otherwise, its HTTP client sends only reads plus the dry-run policy check
+  (`POST /api/v1/policy/check`, new), and each request names its tool in the
+  request log. Thirteen tools; tested against the live app and through the
+  official MCP SDK. See [AI agents](guide/29-mcp.md).
+- [ ] **An `assistant` role and agent identity.** A principal role that can
+  read and propose, never approve, and cannot be named as operator or witness
+  in a ceremony. Its own API key or OIDC client, so it never acts as a person.
+  A daily proposal budget per key, the existing per-principal rate limits, and
+  a kill switch: revoking the key, or `CERTADILLO_ASSISTANT_DISABLED`, stops it
+  at once. Every tool call is audited with the client, model and prompt
+  version it reports. Interface: `ROLES` in `services.py`, `auth/`.
+- [ ] **Proposals through the approval queue.** Proposal tools that create
+  approval requests: assign an owner to a certificate, open a renewal
+  campaign, request a successor issuing CA (with the approve-ahead rollover in
+  the CA lifecycle section), change a folder setting. Each carries the evidence
+  the agent used, shown to the approver next to its reasoning, which is marked
+  as the agent's text. Proposals are batched and capped so approvers are not
+  trained to click yes. Interface: `ApprovalRequest`, the console approvals
+  view.
+- [ ] **Certificate data is untrusted input.** Subjects, SANs, organization
+  fields, discovered hostnames, CMDB records and ticket text are written by
+  whoever made them. Tool results return them as structured fields with their
+  origin ("certificate subject, set by the requester"), never as instructions.
+  A test corpus of injected values (in CN, OU, SAN, ServiceNow descriptions)
+  must not lead to any proposal the evidence does not support. Interface: the
+  MCP tool schemas, a test suite.
+- [ ] **Owner finder.** For `UnmanagedCertificate`, gather evidence from DNS,
+  the scan location, Certificate Transparency, the ServiceNow CMDB and repo
+  history, and propose the app and team with the evidence attached. Assigning
+  stays an approval.
+- [ ] **Alert triage and incident write-ups.** For CA and certificate alerts
+  (`UpstreamCAExpiring`, `IssuanceTruncated`, `CertificateExpiringSoon` in
+  production), write what depends on the certificate, who has to act and by
+  when, and draft the change (a campaign, a CA request, a ticket), posted
+  through the existing Slack, Jira and ServiceNow notifiers.
+- [ ] **Explain refusals to app teams.** In the console and `certadillo cert`,
+  turn a 422 policy refusal into plain steps, including the CSR command that
+  would pass, from the policy engine's own violations.
+- [ ] **Audit questions and evidence.** Answer ad hoc questions over the
+  inventory and audit trail ("every RSA-2048 certificate in production issued
+  outside Certadillo") and assemble PCI DSS 4.0 evidence (requirement 4.2.1.1,
+  inventory of trusted keys and certificates) from the inventory, CBOM, audit
+  log and AD CS findings, as a draft for a person to review.
+- [ ] **Model choice and data residency.** The model provider is a setting:
+  a hosted API, a cloud provider's endpoint, or a self-hosted
+  OpenAI-compatible model, so a bank can keep inventory data inside its
+  network. Off by default; calls go through the egress allow-list; tool
+  results send only the fields a task needs.
+- [ ] **Evaluation in CI.** A fixed set of tasks with expected outcomes
+  (correct owner proposed, no proposal on injected input, refusal explained
+  correctly) run against recorded model responses in CI and against a live
+  model on demand, with the rate of rejected proposals reported over time.
 
 ## Phase 4: workload identity
 

@@ -1,0 +1,22 @@
+# Lab policy file for the OpenBao Compose stack: the shipped profiles, plus
+# OpenBao as an upstream issuer and as a discovery source.
+include_defaults: true
+
+issuers:
+  openbao:
+    type: vault-pki
+    addr: http://openbao:8200
+    insecure_http: true          # lab only: the Compose network, no TLS
+    mount: pki
+    policy: cel                  # pki/cel/sign/certadillo-<profile>
+    cel_role_prefix: certadillo-
+    cel_domains: [bank.internal]
+    # token: CERTADILLO_VAULT_TOKEN_FILE (written by openbao-bootstrap)
+
+discovery:
+  sources:
+    openbao-pki:
+      type: vault-pki
+      addr: http://openbao:8200
+      insecure_http: true
+      mount: pki

@@ -6,6 +6,7 @@
         kv-payments: {type: azure-keyvault, vault_url: https://kv-pay.vault.azure.net, token_ref: env:...}
         gcp-edge:   {type: gcp-certmanager, project: bank-edge, location: global, token_ref: file:...}
         ct-public:  {type: ct, zones: [bank.example], provider: certspotter, token_ref: env:...}
+        bao-pki:    {type: vault-pki, addr: https://bao.bank.internal:8200, mount: pki_int, token_ref: file:...}
 
 Cloud sources put every certificate they can read into the inventory. The CT
 source watches public Certificate Transparency for certificates under the
@@ -48,7 +49,10 @@ def build(name: str, cfg: dict, settings=None):
         return GcpCertManagerSource(name, cfg, settings)
     if kind == "ct":
         return CtSource(name, cfg, settings)
-    raise ValueError(f"discovery source {name}: unknown type {kind!r} (aws-acm, azure-keyvault, gcp-certmanager, ct)")
+    if kind == "vault-pki":
+        return VaultPkiSource(name, cfg, settings)
+    raise ValueError(f"discovery source {name}: unknown type {kind!r} "
+                     "(aws-acm, azure-keyvault, gcp-certmanager, ct, vault-pki)")
 
 
 def configured(policies: dict, settings=None) -> dict:
@@ -60,6 +64,48 @@ def _client(kind: str, cfg: dict, settings, base_url: str) -> httpx.Client:
     if cfg.get("token_ref"):
         headers["Authorization"] = "Bearer " + credentials.resolve(cfg["token_ref"], settings)
     return egress.client("discovery", base_url=base_url, headers=headers, timeout=30, transport=test_transports.get(kind))
+
+
+# ------------------------------------------------------------------ Vault / OpenBao PKI
+class VaultPkiSource:
+    """Every certificate a HashiCorp Vault or OpenBao PKI mount has stored
+    (LIST <mount>/certs, then read each). Certificates issued with no_store
+    are not listed by the engine and so cannot be found here. The token needs
+    list on <mount>/certs and read on <mount>/cert/*."""
+
+    kind = "vault-pki"
+
+    def __init__(self, name: str, cfg: dict, settings=None):
+        from certadillo.ca.issuers.vault_pki import server_client
+
+        self.name, self.cfg, self.settings = name, cfg, settings
+        self.mount = str(cfg.get("mount", "pki")).strip("/")
+        self._server_client = server_client
+        self._client()
+
+    def _client(self):
+        t = test_transports.get(self.kind)
+        return self._server_client(f"discovery source {self.name}", self.cfg, self.settings,
+                                   httpx.Client(transport=t) if t else None)
+
+    def collect(self) -> Iterator[tuple[x509.Certificate, str]]:
+        from certadillo.crypto.vault import VaultError
+
+        c = self._client()
+        try:
+            keys = (c.request("LIST", f"{self.mount}/certs").get("data") or {}).get("keys") or []
+        except VaultError as exc:
+            if exc.status == 404:  # an empty mount answers 404 to LIST
+                return
+            raise SourceError(f"{self.name}: {exc}") from None
+        for serial in keys:
+            try:
+                pem = c.request("GET", f"{self.mount}/cert/{serial}")["data"]["certificate"]
+            except VaultError as exc:
+                raise SourceError(f"{self.name}: {exc}") from None
+            if not pem:
+                continue
+            yield x509.load_pem_x509_certificate(pem.encode()), f"vault:{self.mount}/{serial}"
 
 
 # ------------------------------------------------------------------ cloud stores

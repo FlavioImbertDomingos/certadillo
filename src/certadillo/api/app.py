@@ -153,6 +153,14 @@ class ServiceNowOnboardingIn(BaseModel):
     snow_approval: ServiceNowApprovalIn
 
 
+class PolicyCheckIn(BaseModel):
+    app_id: int
+    csr_pem: str = Field(max_length=65536)
+    profile: str | None = None
+    days: int | None = Field(None, ge=1, le=3650)
+    hours: int | None = Field(None, ge=1, le=87600)
+
+
 class PrincipalIn(BaseModel):
     name: str
     role: str
@@ -520,8 +528,12 @@ def create_app(settings: Settings | None = None, background: bool = True) -> Fas
                     server.set_status(Status(StatusCode.ERROR))
             HTTP_SECONDS.labels(request.method, path, str(status)).observe(time.perf_counter() - start)
             if path not in ("/metrics", "/healthz"):
-                log.info("request", extra={"method": request.method, "path": path, "status": status,
-                                           "ms": round((time.perf_counter() - start) * 1000, 1)})
+                extra = {"method": request.method, "path": path, "status": status,
+                         "ms": round((time.perf_counter() - start) * 1000, 1)}
+                client = request.headers.get("x-certadillo-client")
+                if client:  # e.g. "mcp/search_certificates": which tool of which client asked
+                    extra["client"] = client[:120]
+                log.info("request", extra=extra)
             request_id.reset(token)
 
     @app.exception_handler(RequestValidationError)
@@ -559,6 +571,12 @@ def create_app(settings: Settings | None = None, background: bool = True) -> Fas
     async def _limited(_r, e: RateLimited):
         return JSONResponse({"error": "rate_limited", "message": str(e)}, 429,
                             headers={"Retry-After": str(e.retry_after)})
+
+    from certadillo.ca.authority import CAUnusable
+
+    @app.exception_handler(CAUnusable)
+    async def _ca_unusable(_r, e: CAUnusable):
+        return JSONResponse({"error": "ca_unavailable", "message": str(e)}, 503)
 
     from certadillo.egress import EgressDenied
 
@@ -875,7 +893,13 @@ def create_app(settings: Settings | None = None, background: bool = True) -> Fas
         c = p.s.get(Certificate, cert_id)
         if c is None or (who.role == "app" and c.app_id != who.app_id):
             raise NotFound("certificate not found")
-        return cert_json(c, include_pem=True)
+        return issued_json(p, c)  # with chain_pem: Certadillo's intermediates, or the upstream CA's chain
+
+    @app.post("/api/v1/policy/check", tags=["policy"])
+    def policy_check(body: PolicyCheckIn, p: Platform = Depends(platform), who: Actor = Depends(actor)):
+        """Run the policy on a CSR for an app without issuing anything: allowed or
+        not, every violation, and what would be issued. Records nothing."""
+        return p.check_request(who, body.app_id, body.csr_pem, body.profile, body.days, body.hours)
 
     @app.post("/api/v1/certificates/{cert_id}/renew", tags=["certificates"])
     def renew(cert_id: int, body: RenewIn, p: Platform = Depends(platform), who: Actor = Depends(actor)):
@@ -1275,11 +1299,25 @@ def create_app(settings: Settings | None = None, background: bool = True) -> Fas
         return run_housekeeping()
 
     @app.get("/api/v1/audit", tags=["governance"])
-    def audit(limit: int = Query(100, le=1000), p: Platform = Depends(platform), who: Actor = Depends(actor)):
+    def audit(limit: int = Query(100, le=1000), action: str | None = Query(None, max_length=120),
+              actor_name: str | None = Query(None, alias="actor", max_length=200),
+              target: str | None = Query(None, max_length=200), since: datetime | None = None,
+              p: Platform = Depends(platform), who: Actor = Depends(actor)):
+        """Newest first. action matches a prefix (certificate. for every certificate
+        event); actor and target match exactly; since is an ISO 8601 time."""
         who.require("admin", "auditor", "approver", "operator")
+        q = p.s.query(AuditEvent)
+        if action:
+            q = q.filter(AuditEvent.action.startswith(action, autoescape=True))
+        if actor_name:
+            q = q.filter(AuditEvent.actor == actor_name)
+        if target:
+            q = q.filter(AuditEvent.target == target)
+        if since:
+            q = q.filter(AuditEvent.ts >= (since if since.tzinfo else since.replace(tzinfo=timezone.utc)))
         return [{"id": e.id, "ts": as_utc(e.ts).isoformat(), "actor": e.actor, "action": e.action, "target": e.target,
                  "details": e.details, "hash": e.hash}
-                for e in p.s.query(AuditEvent).order_by(AuditEvent.id.desc()).limit(limit)]
+                for e in q.order_by(AuditEvent.id.desc()).limit(limit)]
 
     @app.get("/api/v1/audit/verify", tags=["governance"])
     def audit_verify(p: Platform = Depends(platform), who: Actor = Depends(actor)):

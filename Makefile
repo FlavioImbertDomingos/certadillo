@@ -1,4 +1,4 @@
-.PHONY: dev test lint run demo up down interop interop-scep
+.PHONY: dev test lint run demo up up-openbao down down-openbao interop interop-scep
 
 dev:            ## install in editable mode with test and HSM extras
 	pip install -e ".[dev,hsm]"
@@ -24,8 +24,14 @@ demo: $(DEV_KEYS)  ## seed a running server with a demo estate
 up:             ## full stack: postgres, prometheus, alertmanager, grafana
 	docker compose -f deploy/docker-compose.yml --env-file deploy/.env up -d --build
 
+up-openbao:     ## full stack plus OpenBao as issuer, discovery source and credential store
+	docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.openbao.yml --env-file deploy/.env up -d --build
+
 down:
 	docker compose -f deploy/docker-compose.yml --env-file deploy/.env down
+
+down-openbao:
+	docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.openbao.yml --env-file deploy/.env down
 
 interop:        ## real certbot against a real server (needs root for :80)
 	bash scripts/interop-certbot.sh

@@ -1,0 +1,68 @@
+# OpenBao as Certadillo's upstream issuer, discovery source and credential store.
+# Add this file to the lab stack:
+#   docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.openbao.yml --env-file deploy/.env up -d --build
+# or `make up-openbao`. OpenBao runs in dev mode (in memory, unsealed, root
+# token from OPENBAO_DEV_ROOT_TOKEN): a lab, not a production deployment. See
+# docs/guide/28-vault-openbao.md for production.
+services:
+  openbao:
+    image: openbao/openbao:2.7.3
+    command: ["server", "-dev", "-dev-listen-address=0.0.0.0:8200"]
+    environment:
+      BAO_DEV_ROOT_TOKEN_ID: ${OPENBAO_DEV_ROOT_TOKEN:?set OPENBAO_DEV_ROOT_TOKEN}
+      BAO_ADDR: http://127.0.0.1:8200
+    cap_add: [IPC_LOCK]
+    ports: ["127.0.0.1:${OPENBAO_PORT:-8200}:8200"]
+    healthcheck:
+      test: ["CMD", "bao", "status"]
+      interval: 3s
+      retries: 20
+
+  openbao-bootstrap:
+    image: openbao/openbao:2.7.3
+    entrypoint: ["/bin/sh", "/openbao/config/bootstrap.sh"]
+    user: "0"
+    environment:
+      BAO_ADDR: http://openbao:8200
+      BAO_DEV_ROOT_TOKEN: ${OPENBAO_DEV_ROOT_TOKEN}
+    volumes:
+      - ./openbao:/openbao/config:ro
+      - openbao-token:/openbao/token
+    depends_on:
+      openbao: {condition: service_healthy}
+    restart: "no"
+
+  # compile the profiles into CEL roles inside OpenBao (certadillo issuers push-cel)
+  openbao-cel:
+    image: certadillo:local
+    build: ..
+    command: ["issuers", "push-cel", "openbao", "--token-ref", "file:/openbao/token/cel-admin"]
+    environment:
+      CERTADILLO_POLICY_FILE: /etc/certadillo/policies.yaml
+      CERTADILLO_VAULT_TOKEN_FILE: /openbao/token/certadillo
+      CERTADILLO_DATA_DIR: /tmp  # needs no database or keys
+    volumes:
+      - ./openbao/policies.yaml:/etc/certadillo/policies.yaml:ro
+      - openbao-token:/openbao/token:ro
+    depends_on:
+      openbao-bootstrap: {condition: service_completed_successfully}
+    read_only: true
+    tmpfs: ["/tmp:size=16m,mode=1777"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: "no"
+
+  certadillo:
+    environment:
+      CERTADILLO_POLICY_FILE: /etc/certadillo/policies.yaml
+      CERTADILLO_VAULT_TOKEN_FILE: /openbao/token/certadillo
+      # vault:... credential references (push targets, issuer and audit tokens) read from here
+      CERTADILLO_VAULT_ADDR: http://openbao:8200
+    volumes:
+      - ./openbao/policies.yaml:/etc/certadillo/policies.yaml:ro
+      - openbao-token:/openbao/token:ro
+    depends_on:
+      openbao-cel: {condition: service_completed_successfully}
+
+volumes:
+  openbao-token: {}
