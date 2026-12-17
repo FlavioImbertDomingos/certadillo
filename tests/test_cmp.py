@@ -110,14 +110,24 @@ def test_ir_kur_rr_genm(live):
     assert c2.subject == c1.subject and c2.serial_number != c1.serial_number
     rows = {c["serial"]: c["status"] for c in api(port, "GET", "/api/v1/certificates")}
     assert rows[format(c1.serial_number, "x")] == "superseded"
-    # the superseded certificate can no longer sign requests
+    # the superseded certificate can no longer sign requests. OpenSSL 3.2 and
+    # later refuse "-infotype caCerts" without -cacertsout before sending
+    # anything, so give it one: the refusal must come from the server.
     r = ossl("cmp", "-cmd", "genm", *trusted, "-cert", "c1.pem", "-key", "k1.pem", "-infotype", "caCerts",
-             cwd=d, check=False)
-    assert r.returncode != 0
+             "-cacertsout", "old-cacerts.pem", cwd=d, check=False)
+    assert r.returncode != 0 and "Missing -cacertsout" not in r.stderr
+    assert not (d / "old-cacerts.pem").exists() or not (d / "old-cacerts.pem").read_bytes().strip()
 
-    # CA certificates on request
-    r = ossl("cmp", "-cmd", "genm", *trusted, "-cert", "c2.pem", "-key", "k2.pem", "-infotype", "caCerts", cwd=d)
-    assert "id-it-caCerts" in r.stderr + r.stdout
+    # CA certificates on request: written to -cacertsout by OpenSSL 3.2 and
+    # later (RFC 9483 genm), printed as id-it-caCerts by OpenSSL 3.0
+    r = ossl("cmp", "-cmd", "genm", *trusted, "-cert", "c2.pem", "-key", "k2.pem", "-infotype", "caCerts",
+             "-cacertsout", "cacerts.pem", cwd=d)
+    got = (d / "cacerts.pem").read_bytes() if (d / "cacerts.pem").exists() else b""
+    if got.strip():
+        subjects = {c.subject for c in x509.load_pem_x509_certificates(got)}
+        assert root.subject in subjects
+    else:
+        assert "id-it-caCerts" in r.stderr + r.stdout
 
     # p10cr with implicit confirmation, then revoke that certificate with rr
     ossl("req", "-new", "-key", "k2.pem", "-subj", "/CN=s3.plant.bank.internal",
