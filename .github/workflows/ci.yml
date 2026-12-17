@@ -106,8 +106,17 @@ jobs:
         # fails if a test was skipped for want of the binary, so the job cannot pass vacuously
         run: |
           set -o pipefail
-          pytest -rs tests/test_vault_openbao.py tests/test_vault_signer.py | tee /tmp/out.txt
-          ! grep -qE "binary not installed|dev server did not start" /tmp/out.txt
+          pytest -rfEs --tb=short tests/test_vault_openbao.py tests/test_vault_signer.py 2>&1 | tee /tmp/pytest.txt
+          ! grep -qE "binary not installed|dev server did not start" /tmp/pytest.txt
+      - name: Report failed tests
+        if: failure()
+        run: |
+          [ -f /tmp/pytest.txt ] || exit 0
+          grep -E '^(FAILED|ERROR) ' /tmp/pytest.txt | head -30 | while IFS= read -r line; do
+            printf '::error title=pytest (${{ matrix.engine }})::%s\n' "${line:0:900}"
+          done
+          { echo '### Failed tests'; echo '```'; grep -E '^(FAILED|ERROR|SKIPPED) ' /tmp/pytest.txt | head -50
+            echo; grep -E '^E  ' /tmp/pytest.txt | head -80; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: OpenBao lab stack renders (deploy/docker-compose.openbao.yml)
         if: matrix.engine == 'openbao'
         run: |
