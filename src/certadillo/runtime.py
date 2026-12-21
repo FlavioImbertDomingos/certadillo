@@ -37,11 +37,29 @@ class Runtime:
 
 
 _rt: Runtime | None = None
+# the settings of a runtime that is being built: code that runs during startup
+# (Vault Transit key creation, issuer checks) must see these, not start another
+_starting: Settings | None = None
+
+
+def current_settings() -> Settings | None:
+    """The settings in force, without ever building a runtime: those of the
+    runtime being started, else of the running one, else None."""
+    return _starting or (_rt.settings if _rt is not None else None)
 
 
 def init_runtime(settings: Settings | None = None) -> Runtime:
-    global _rt
+    global _starting
     settings = settings or get_settings()
+    _starting = settings
+    try:
+        return _init_runtime(settings)
+    finally:
+        _starting = None
+
+
+def _init_runtime(settings: Settings) -> Runtime:
+    global _rt
     db.init_db(settings.db_url, settings.db_auto_migrate, settings.db_schema)
     from certadillo import integrity
 

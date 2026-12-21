@@ -376,6 +376,10 @@ def test_ceremony_creates_an_issuing_ca_the_app_could_not(tmp_path, vault, prefi
     env = {"CERTADILLO_DATA_DIR": str(tmp_path), "CERTADILLO_SIGNER": "vault-transit",
            "CERTADILLO_VAULT_ADDR": vault, "CERTADILLO_VAULT_KEY_PREFIX": prefix,
            "CERTADILLO_BOOTSTRAP_ADMIN_KEY": "admin-key", "CERTADILLO_BASE_URL": "http://testserver"}
+    from conftest import TEST_DB_URL
+
+    if TEST_DB_URL:  # the CLI must open the same database as the app (PostgreSQL, Oracle in CI)
+        env["CERTADILLO_DB_URL"] = TEST_DB_URL
     args = ["ca", "create-issuing", "--name", "issuing-ca-2", "--operator", "alice", "--witness", "bob"]
 
     def run(token):

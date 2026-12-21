@@ -208,7 +208,7 @@ class ScanIn(BaseModel):
 
 class ImportIn(BaseModel):
     pem: str
-    location: str | None = None
+    location: str | None = Field(None, max_length=255)  # the column's size: a clear 422, not a database error
     app_id: int | None = None
 
 

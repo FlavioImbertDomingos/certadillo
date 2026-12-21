@@ -38,12 +38,13 @@ class EgressDenied(Exception):
 
 
 def _allow_list() -> list[str]:
-    try:
-        from certadillo.runtime import get_runtime
+    """The allow-list of the runtime in force (or being started). Never builds a
+    runtime: doing so from inside an outbound call made during startup created
+    a second runtime with default settings, its own database and CA."""
+    from certadillo.runtime import current_settings
 
-        return get_runtime().settings.egress_allow
-    except Exception:  # noqa: BLE001 - no runtime (CLI client, unit test): nothing configured
-        return []
+    settings = current_settings()
+    return settings.egress_allow if settings is not None else []  # CLI client, unit test: nothing configured
 
 
 def _matches(entry: str, host: str, port: int | None) -> bool:
