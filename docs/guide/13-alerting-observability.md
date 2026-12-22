@@ -17,11 +17,14 @@ curl -s -H "X-API-Key: $OPERATOR_KEY" $S/api/v1/alerts
 | `CertificateExpiringSoon` | critical / warning | less than `min(7d, lifetime/10)` / `min(30d, lifetime/3)` is left |
 | `WeakCryptography` | warning | a found certificate has RSA under 2048 or a SHA-1/MD5 signature |
 | `UnmanagedCertificate` | info | a found certificate has no owning app |
-| `CAExpiring` | warning / critical | a CA certificate has under 365 / 180 days |
+| `CAExpiring` | info / warning / critical | a CA certificate has under 365 / 180 days; info when its approve-ahead rollover is on track. Like every CA alert below, it carries `action` (automatic or person) and `owner` labels |
+| `CARolloverAwaitingApproval` | warning / critical | housekeeping asked for an issuing CA's successor and it still lacks one or both of its two approvers (critical near the switch date) |
+| `CARolloverDue` | warning / critical | an issuing CA's successor is due and must be made in a ceremony (offline root, or `CERTADILLO_CA_ROLLOVER=ceremony`); the alert gives the command |
 | `IssuanceTruncated` | critical | every valid issuing CA expires sooner than the longest profile allows, so new certificates are cut short (or a folder is pinned to such a CA) |
 | `NoValidIssuingCA` | critical | no issuing CA is valid, so local issuance and renewal have stopped |
 | `PinnedIssuingCAUnusable` | critical | a policy folder is pinned to an issuing CA that has expired or is not valid yet |
 | `UpstreamCAExpiring` | warning / critical | a CA certificate Certadillo does not hold (in an upstream issuer's chain, or found by discovery or import) has under 365 / 180 days |
+| `SelfDependency` | warning / critical | Certadillo's own access (Vault's TLS, a login or client certificate, a peer it relies on) chains to one of its own CAs; critical within 90 days of that CA's expiry |
 | `CRLStale` | critical | an issuing CA's CRL was not re-signed for twice the CRL interval |
 | `AuditChainBroken` | critical | the audit hash chain fails verification |
 | `ApprovalPending` | warning | an approval has waited over 24 hours |
@@ -63,7 +66,7 @@ Each alert is sent when it starts, repeated every 4 hours (critical), 24 hours (
 | `certadillo_certificate_lifetime_seconds` | gauge | same |
 | `certadillo_certificates` | gauge | status, source |
 | `certadillo_certificates_quantum_vulnerable` | gauge | key_type |
-| `certadillo_ca_expiry_timestamp_seconds` | gauge | ca |
+| `certadillo_ca_expiry_timestamp_seconds` | gauge | ca, role (active, standby, replaced), owner |
 | `certadillo_upstream_ca_expiry_timestamp_seconds` | gauge | subject, fingerprint, via |
 | `certadillo_issuance_truncated_total` | counter | ca, profile |
 | `certadillo_crl_last_generated_timestamp_seconds` | gauge | ca |

@@ -31,10 +31,29 @@ Discovery found a certificate with no owning app. Assign it: `POST /api/v1/certi
 
 A CA certificate expires within a year (critical within 180 days). Leaf certificates cannot outlive their issuer, so issuance lengths start shrinking.
 
-1. Create a new issuing CA through dual control: `POST /api/v1/cas {"name": "issuing-ca-2"}`, approved by a second person.
-2. New issuance uses the newest valid issuing CA that outlives the requested validity, and never an expired one. Keep the old CA publishing CRLs until its last leaf expires.
-3. Do this before IssuanceTruncated fires, which is when the CA has less life left than the longest profile.
-3. For the root, follow the root key ceremony below.
+The alert says who acts, in its text and in two labels: `action` is `automatic` or `person`, and `owner` names the person or team (`unassigned` when nobody is named; set one with `certadillo ca set-owner CA OWNER` or `PUT /api/v1/cas/{name}/owner`).
+
+- `automatic`, severity info: an issuing CA whose approve-ahead rollover is on track (see [CA rollover](guide/15-administration.md#ca-rollover)). The text says when the successor is asked for, or that it is ready and the date it takes over. Nothing to do.
+- `person`: a root, an issuing CA with rollover off, or a rollover waiting for approvers or for a ceremony. Follow CARolloverAwaitingApproval or CARolloverDue below; for the root, the root key ceremony.
+
+`certadillo ca rollover` shows every issuing CA's dates, state and owner.
+
+## CARolloverAwaitingApproval
+
+Housekeeping asked for the successor of an issuing CA (at half its life) and the request still lacks approvers. It needs two different approvers; the alert gives the approval ID and how many are missing. Warning at first, critical once the switch date is within the margin (`CERTADILLO_CA_ROLLOVER_MARGIN_DAYS`, default 14).
+
+1. Two approvers review `GET /api/v1/approvals/{id}`: the name, parent, key algorithm and lifetime copy the current CA.
+2. Each approves it (`POST /api/v1/approvals/{id}/approve`). The first approval is recorded as `approval.partial`; the second creates the successor as a standby CA. It signs nothing until its switch date.
+3. If the request is wrong, reject it; housekeeping asks again with the next name.
+
+## CARolloverDue
+
+The successor of an issuing CA is due and Certadillo cannot create it by itself: the parent is an offline root, or `CERTADILLO_CA_ROLLOVER=ceremony` (the application's credentials cannot sign with the parent, as with a Vault-held root). The alert names the owner and the command.
+
+1. Book the ceremony with the operator and a witness.
+2. Online parent: `certadillo ca create-issuing --name NEW --parent PARENT --standby --successor-of OLD --operator NAME --witness NAME`, with the short-lived ceremony token.
+3. Offline root: `certadillo ca offline-csr --name NEW`, sign it at the offline root, then `certadillo ca import-issuing --name NEW ... --standby --successor-of OLD`.
+4. The alert clears once the standby successor exists; it takes over on the date `certadillo ca rollover` shows.
 
 ## CRLStale
 
@@ -50,7 +69,9 @@ For an offline root the message says so: its CRL can only be signed at the offli
 
 Every valid issuing CA expires sooner than the longest-lived profile allows, so new certificates come out shorter than requested: a certificate cannot outlive the CA that signs it. With a 90-day profile this starts 90 days before the CA expires, and on the CA's last day nothing can be issued. Prometheus raises the same alert from `certadillo_issuance_truncated_total`. The audit event of each shortened certificate carries `truncated_from_days`.
 
-1. Create a successor issuing CA through dual control: `POST /api/v1/cas {"name": "issuing-ca-2"}`, approved by a second person (or `certadillo ca create-issuing`, or `ca offline-csr` and `ca import-issuing` under an offline root).
+With approve-ahead rollover on (the default) this should not happen: the successor takes over before the window opens. If it fires, the rollover is stuck; the alert's `owner` label says who to call, and `certadillo ca rollover` says where it stopped.
+
+1. Create a successor issuing CA through dual control: `POST /api/v1/cas {"name": "issuing-ca-2"}`, approved by a second person (or `certadillo ca create-issuing`, or `ca offline-csr` and `ca import-issuing` under an offline root). If a standby successor already exists, switch to it now: `POST /api/v1/cas/{old}/switch`.
 2. New certificates use the newest valid issuing CA that outlives the requested validity, so the alert clears once the successor exists. Nothing else to switch.
 3. If a policy folder pins `issuing_ca` to the old CA, point it at the successor; the alert names the folder.
 4. Move existing certificates early with a renewal campaign on the old CA if you want them off it before it expires.
@@ -69,9 +90,19 @@ Certadillo never signs with an expired CA, so this is an outage of new issuance,
 
 A CA certificate that Certadillo does not hold expires within a year (critical within 180 days): one in the chain an upstream issuer returned (Vault or OpenBao PKI, an ACME CA, DigiCert, AWS Private CA, EJBCA), or a CA certificate found by discovery or import. Certificates that chain to it stop validating when it expires, however long they have left themselves. The alert gives the number of active certificates and the teams that depend on it.
 
+Certadillo cannot renew these, so the alert always needs a person. Its `owner` label comes from `owner:` on the issuer in policies.yaml (`unassigned`, and a line in the text, when the issuer has none, or when the CA was found by discovery).
+
 1. Renew or replace the CA where it lives. For Vault or OpenBao, generate a new intermediate for the PKI mount, have it signed by its parent, and set it as the mount's default issuer; certificates issued after that carry the new chain.
 2. Re-issue the certificates that chain to the old one before it expires: a renewal campaign selects them, and ACME clients follow ARI.
 3. The alert clears when no active certificate chains to the expiring CA any more, or the CA has a later expiry.
+
+## SelfDependency
+
+Certadillo's own access chains to one of its own CAs: a CA bundle it trusts for Vault, the audit sink or the database holds a Certadillo CA, a credential file in `CERTADILLO_SELF_DEPENDENCY_FILES` was issued by one, or a peer it relies on (Vault, the IdP, an audit sink, its own `BASE_URL`) presents a certificate from one. If that CA expires, Certadillo may be unable to log in or connect, and so unable to renew what broke. Warning; critical when the CA expires within 90 days. See [renewal paths that depend on themselves](guide/30-self-dependency.md).
+
+1. Read the `source` label: the setting, file or URL where the dependency is.
+2. Replace that credential or certificate with one from a CA outside Certadillo (or from a separate root Certadillo does not issue under). For Vault Agent, prefer AppRole or a cloud identity to the `cert` auth method.
+3. If it cannot be replaced, set up a break-glass path that does not use it, name the CA's owner (`certadillo ca set-owner`), and check its rollover is on track (`certadillo ca rollover`).
 
 ## AuditChainBroken
 

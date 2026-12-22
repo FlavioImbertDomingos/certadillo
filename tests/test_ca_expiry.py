@@ -88,7 +88,8 @@ def test_a_folder_pinned_to_an_expired_ca_gets_503_and_an_alert(client):
     with get_runtime().platform() as p:
         assert p.s.query(Certificate).filter_by(source="issued").count() == 0  # nothing born expired
     [a] = _alerts("PinnedIssuingCAUnusable")
-    assert a.severity == "critical" and a.labels == {"ca": "issuing-dead", "folder": "Pinned"}
+    assert a.severity == "critical" and a.labels == {"ca": "issuing-dead", "folder": "Pinned",
+                                                  "action": "person", "owner": "unassigned"}
 
 
 def test_the_newest_ca_that_outlives_the_request_is_preferred(client):
@@ -149,7 +150,8 @@ def test_a_certificate_cut_short_is_counted_audited_and_alerted(long_profile_cli
     details = event.details if isinstance(event.details, dict) else __import__("json").loads(event.details)
     assert details["truncated_from_days"] == 2000
     [a] = _alerts("IssuanceTruncated")
-    assert a.labels == {"ca": "issuing-ca-1", "profile": "tls-server"} and "2000-day maximum" in a.summary
+    assert a.labels == {"ca": "issuing-ca-1", "profile": "tls-server", "action": "person",
+                        "owner": "unassigned"} and "2000-day maximum" in a.summary
 
 
 def test_no_truncation_alert_while_a_ca_outlives_every_profile(client):

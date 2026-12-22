@@ -268,6 +268,10 @@ class SubCAIn(BaseModel):
     alg: str = Field("ec-p384", pattern=r"^(ec-p256|ec-p384|rsa-3072|rsa-4096|ml-dsa-65|ml-dsa-87)$")
 
 
+class CAOwnerIn(BaseModel):
+    owner: str = Field(min_length=1, max_length=120)
+
+
 class AdcsImportIn(BaseModel):
     """The document produced by Export-CertadilloAdcsTemplates."""
 
@@ -379,6 +383,20 @@ def _run_housekeeping() -> dict:
                 ocsp_cert = x509.load_pem_x509_certificate(ca.ocsp_cert_pem.encode())
                 if ocsp_cert.not_valid_after_utc - now < timedelta(days=7):
                     p.ca.rotate_ocsp_signer(ca)
+        try:
+            from certadillo.ca import rollover
+
+            rollover.tick(p)
+            p.commit()
+        except Exception:  # noqa: BLE001 - CRLs and alerts still run; the alert names the stuck CA
+            log.exception("CA rollover step failed")
+            p.s.rollback()
+        try:
+            from certadillo import selfdeps
+
+            selfdeps.refresh_probes(p.s, rt.settings)
+        except Exception:  # noqa: BLE001
+            log.exception("self-dependency probes failed")
         from certadillo.audit.log import maybe_anchor
 
         maybe_anchor(p.s, rt.settings)
@@ -1191,8 +1209,44 @@ def create_app(settings: Settings | None = None, background: bool = True) -> Fas
         for ca in p.s.query(CertificateAuthority).all():
             c = x509.load_pem_x509_certificate(ca.cert_pem.encode())
             out.append({"name": ca.name, "subject": ca.subject, "root": ca.is_root, "signer": ca.signer_type,
-                        "not_after": c.not_valid_after_utc.isoformat(), "crl_number": ca.crl_number})
+                        "not_after": c.not_valid_after_utc.isoformat(), "crl_number": ca.crl_number,
+                        "owner": ca.owner, "standby": ca.standby, "successor_of": ca.successor_of})
         return out
+
+    @app.get("/api/v1/cas/rollover", tags=["ca"])
+    def ca_rollover(p: Platform = Depends(platform), who: Actor = Depends(actor)):
+        """Each issuing CA's rollover: when its successor is asked for, when it takes over, and who acts."""
+        who.require("admin", "operator", "approver", "auditor")
+        from certadillo.ca import rollover
+
+        plans = rollover.plans(p.s, p.settings, p.policies)
+        by = {pl.ca: pl for pl in plans}
+        out = []
+        for pl in plans:
+            d = pl.as_dict()
+            d["responsibility"] = rollover.responsibility(p.s, p.settings, p.policies, p.ca.get(pl.ca), by)
+            out.append(d)
+        return out
+
+    @app.put("/api/v1/cas/{name}/owner", tags=["ca"])
+    def set_ca_owner(name: str, body: CAOwnerIn, p: Platform = Depends(platform), who: Actor = Depends(actor)):
+        """Name the person or team who acts when this CA needs a person. Alerts carry it."""
+        who.require("admin")
+        ca = p.ca.get(name)
+        old, ca.owner = ca.owner, body.owner.strip()
+        record(p.s, who.name, "ca.owner", name, {"owner": ca.owner, "previous": old})
+        p.commit()
+        return {"ca": name, "owner": ca.owner}
+
+    @app.post("/api/v1/cas/{name}/switch", tags=["ca"])
+    def ca_switch(name: str, p: Platform = Depends(platform), who: Actor = Depends(actor)):
+        """Switch to the standby successor of NAME now, before its scheduled date."""
+        who.require("admin")
+        from certadillo.ca import rollover
+
+        succ = rollover.switch(p, name, actor=who.name)
+        p.commit()
+        return {"ca": name, "successor": succ.name}
 
     @app.post("/api/v1/cas/{name}/crl", tags=["ca"])
     def import_ca_crl(name: str, body: CrlImportIn, p: Platform = Depends(platform), who: Actor = Depends(actor)):

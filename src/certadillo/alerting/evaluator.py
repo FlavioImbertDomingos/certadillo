@@ -103,15 +103,33 @@ def evaluate(session, settings, policies: dict) -> list[Alert]:
                                  f"{c.common_name}{where} has no owner; assign it to an onboarded app", lab,
                                  runbook=RUNBOOK + "unmanagedcertificate"))
 
+    from certadillo.ca import rollover
+
+    plan_by_ca = {pl.ca: pl for pl in rollover.plans(session, settings, policies, now)}
     for ca in session.query(CertificateAuthority).all():
         cert = x509.load_pem_x509_certificate(ca.cert_pem.encode())
         left = cert.not_valid_after_utc - now
-        if left < timedelta(days=365):
+        who = rollover.responsibility(session, settings, policies, ca, plan_by_ca)
+        pl = plan_by_ca.get(ca.name)
+        if ca.standby or (pl is not None and pl.state == "switched"):
+            pass  # a standby successor, or a replaced CA: nothing new will depend on it
+        elif left < timedelta(days=365):
             sev = "critical" if left < timedelta(days=180) else "warning"
+            if who["action"] == "automatic" and left > timedelta(0):
+                sev = "info"  # on track: the successor is approved or will be asked for in time
             msg = (f"CA {ca.name} expired on {cert.not_valid_after_utc:%Y-%m-%d %H:%M} UTC"
                    if left <= timedelta(0) else f"CA {ca.name} expires in {left.days} days")
-            out.append(Alert(_fp("ca", ca.name), "CAExpiring", sev, msg, {"ca": ca.name},
+            out.append(Alert(_fp("ca", ca.name), "CAExpiring", sev, f"{msg}; {who['detail']}",
+                             {"ca": ca.name, "action": who["action"], "owner": who["owner"]},
                              runbook=RUNBOOK + "caexpiring"))
+        if pl is not None and pl.state in ("due", "awaiting_approval"):
+            late = now >= pl.switch_at - timedelta(days=settings.ca_rollover_margin_days)
+            rule = "CARolloverAwaitingApproval" if pl.state == "awaiting_approval" else "CARolloverDue"
+            out.append(Alert(_fp("rollover", ca.name), rule, "critical" if late else "warning",
+                             f"issuing CA {ca.name}: {who['detail']}",
+                             {"ca": ca.name, "action": "person", "owner": who["owner"],
+                              **({"approval_id": str(pl.approval_id)} if pl.approval_id else {})},
+                             runbook=RUNBOOK + "carollover"))
         if ca.signer_type == "offline":
             # the root CRL is signed in the offline ceremony and imported; warn a
             # month ahead so there is time to book the ceremony
@@ -139,8 +157,9 @@ def evaluate(session, settings, policies: dict) -> list[Alert]:
                          runbook=RUNBOOK + "auditchainbroken"))
 
     out.extend(_issuing_ca_alerts(session, policies, now))
-    out.extend(_chain_ca_alerts(session, now, apps, teams))
+    out.extend(_chain_ca_alerts(session, now, apps, teams, policies))
     out.extend(_integrity_alerts(session, settings, now))
+    out.extend(_self_dependency_alerts(session, settings, now))
     out.extend(_ca_key_alerts(session, settings, policies))
 
     for camp in session.query(RenewalCampaign).filter_by(status="active").all():
@@ -385,6 +404,30 @@ def _is_ca(pem: str) -> bool:
         return False
 
 
+def _self_dependency_alerts(session, settings, now) -> list[Alert]:
+    """Certadillo's own access chains to one of its own CAs: if that CA
+    expires, Certadillo may be unable to log in or connect, and so unable to
+    renew the very thing that broke."""
+    from certadillo import selfdeps
+
+    out = []
+    owners = {ca.name: ca.owner for ca in session.query(CertificateAuthority).all()}
+    for d in selfdeps.current(session, settings):
+        left = d.ca_not_after - now
+        sev = "critical" if left < timedelta(days=90) else "warning"
+        owner = owners.get(d.ca) or "unassigned"
+        out.append(Alert(_fp("selfdep", d.source, d.ca), "SelfDependency", sev,
+                         f"{d.sentence()}. If it expires, Certadillo may be unable to reach what it needs to renew "
+                         "it; issue that credential from a CA outside Certadillo, or keep a break-glass path",
+                         {"ca": d.ca, "source": d.source, "action": "person", "owner": owner},
+                         runbook=RUNBOOK + "selfdependency"))
+    return out
+
+
+def _owner(ca) -> dict:
+    return {"action": "person", "owner": ca.owner or "unassigned"}
+
+
 def _issuing_ca_alerts(session, policies: dict, now) -> list[Alert]:
     """Local issuance that has stopped, or is cutting certificates short.
 
@@ -400,9 +443,11 @@ def _issuing_ca_alerts(session, policies: dict, now) -> list[Alert]:
     valid = valid_issuing_cas(session, now)
     issuing = [ca for ca in session.query(CertificateAuthority).filter_by(is_root=False) if path_length(ca) == 0]
     if issuing and not valid:
+        owners = sorted({ca.owner for ca in issuing if ca.owner}) or ["unassigned"]
         out.append(Alert(_fp("noissuing"), "NoValidIssuingCA", "critical",
                          "no issuing CA is valid: every one has expired or is not valid yet, so the local CA "
-                         "cannot issue or renew any certificate; create a successor issuing CA", {},
+                         "cannot issue or renew any certificate; create a successor issuing CA "
+                         f"(owner: {', '.join(owners)})", {"action": "person", "owner": ", ".join(owners)},
                          runbook=RUNBOOK + "novalidissuingca"))
     elif valid and longest:
         profile, need = longest
@@ -413,7 +458,7 @@ def _issuing_ca_alerts(session, policies: dict, now) -> list[Alert]:
                              f"issuing CA {ca.name} expires in {left.days} days, sooner than the {need.days}-day "
                              f"maximum of profile {profile}: new certificates are being cut short, and none can be "
                              f"issued after {cert.not_valid_after_utc:%Y-%m-%d %H:%M} UTC; create a successor issuing CA",
-                             {"ca": ca.name, "profile": profile}, runbook=RUNBOOK + "issuancetruncated"))
+                             {"ca": ca.name, "profile": profile, **_owner(ca)}, runbook=RUNBOOK + "issuancetruncated"))
     # a policy folder pinned to one issuing CA does not move to a successor on its own
     by_name = {ca.name: ca for ca in issuing}
     for folder in session.query(PolicyFolder).all():
@@ -428,18 +473,18 @@ def _issuing_ca_alerts(session, policies: dict, now) -> list[Alert]:
                              f"policy folder {folder.name} is pinned to issuing CA {ca.name}, which "
                              + ("has expired" if left <= timedelta(0) else "is not valid yet")
                              + "; its apps cannot get certificates until the folder points at a valid issuing CA",
-                             {"ca": ca.name, "folder": folder.name}, runbook=RUNBOOK + "novalidissuingca"))
+                             {"ca": ca.name, "folder": folder.name, **_owner(ca)}, runbook=RUNBOOK + "novalidissuingca"))
         elif longest and left < longest[1]:
             out.append(Alert(_fp("pintruncate", folder.id, ca.name), "IssuanceTruncated", "critical",
                              f"policy folder {folder.name} is pinned to issuing CA {ca.name}, which expires in "
                              f"{left.days} days: its new certificates are being cut short; point the folder at a "
-                             f"successor issuing CA", {"ca": ca.name, "folder": folder.name},
+                             f"successor issuing CA", {"ca": ca.name, "folder": folder.name, **_owner(ca)},
                              runbook=RUNBOOK + "issuancetruncated"))
     return out
 
 
 # ------------------------------------------------------------------ CA certificates Certadillo does not hold
-def _chain_ca_alerts(session, now, apps: dict, teams: dict) -> list[Alert]:
+def _chain_ca_alerts(session, now, apps: dict, teams: dict, policies: dict | None = None) -> list[Alert]:
     """CA certificates that certificates in the inventory depend on, other
     than Certadillo's own CAs (those get CAExpiring): the chains returned by
     upstream issuers (Vault and OpenBao PKI, ACME CAs, DigiCert, AWS Private
@@ -488,6 +533,9 @@ def _chain_ca_alerts(session, now, apps: dict, teams: dict) -> list[Alert]:
         cn = cert.subject.get_attributes_for_oid(x509.NameOID.COMMON_NAME)
         name = cn[0].value if cn else cert.subject.rfc4514_string()
         via = ", ".join(sorted(e["via"]))
+        issuers = (policies or {}).get("issuers") or {}
+        owners = sorted({(issuers.get(v) or {}).get("owner") for v in e["via"]} - {None})
+        owner = ", ".join(owners) or "unassigned"
         if left <= timedelta(0):
             msg = f"CA certificate {name} ({via}) expired on {cert.not_valid_after_utc:%Y-%m-%d %H:%M} UTC"
         else:
@@ -498,8 +546,10 @@ def _chain_ca_alerts(session, now, apps: dict, teams: dict) -> list[Alert]:
                     + " and stop validating when it expires, whatever their own dates; renew it at its CA")
         elif e["locations"]:
             msg += f"; found at {', '.join(sorted(e['locations']))}"
+        msg += (f"; needs a person: {owner} renews it at the upstream CA" if owners else
+                "; needs a person, and nobody is named: set `owner:` on the issuer in policies.yaml")
         out.append(Alert(_fp("chainca", fp), "UpstreamCAExpiring", sev, msg,
-                         {"ca_fingerprint": fp, "subject": cert.subject.rfc4514_string(), "via": via,
+                         {"action": "person", "owner": owner, "ca_fingerprint": fp, "subject": cert.subject.rfc4514_string(), "via": via,
                           "not_after": cert.not_valid_after_utc.isoformat(), "certificates": str(e["leaves"])},
                          runbook=RUNBOOK + "upstreamcaexpiring"))
     return out

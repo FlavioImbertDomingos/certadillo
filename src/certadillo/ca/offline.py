@@ -103,7 +103,7 @@ def prepare_issuing(p, name: str, alg: str = "ec-p384", operator: str = "", witn
 
 
 def import_issuing(p, name: str, cert_pem: str, root_pem: str, operator: str = "", witness: str = "",
-                   root_name: str = "root-ca") -> dict:
+                   root_name: str = "root-ca", standby: bool = False, successor_of: str | None = None) -> dict:
     """Check the certificate the offline root signed and make it a working
     issuing CA under a root whose key Certadillo does not hold."""
     from certadillo.audit.log import record
@@ -169,7 +169,8 @@ def import_issuing(p, name: str, cert_pem: str, root_pem: str, operator: str = "
         p.s.flush()
     ca = CertificateAuthority(name=name, parent_id=root_row.id, subject=cert.subject.rfc4514_string(),
                               cert_pem=cert.public_bytes(serialization.Encoding.PEM).decode(),
-                              key_ref=state["key_ref"], signer_type=state["signer"], is_root=False)
+                              key_ref=state["key_ref"], signer_type=state["signer"], is_root=False,
+                              standby=standby, successor_of=successor_of)
     p.s.add(ca)
     p.s.flush()
     p.ca.signer_for(ca)  # key and certificate match through the real signer path
@@ -177,7 +178,8 @@ def import_issuing(p, name: str, cert_pem: str, root_pem: str, operator: str = "
     p.ca.generate_crl(ca)
     record(p.s, f"ceremony:{operator}", "ca.offline.import", name,
            {"root": root_name, "root_sha256": root_fp, "sha256": _fp(cert), "key_ref": state["key_ref"],
-            "operator": operator, "witness": witness, "prepared_by": state.get("operator")})
+            "operator": operator, "witness": witness, "prepared_by": state.get("operator"),
+            "standby": standby, "successor_of": successor_of})
     pending.rename(pending.with_suffix(".imported"))
     return {"issuing": name, "sha256": _fp(cert), "root": root_name, "root_sha256": root_fp,
             "not_after": cert.not_valid_after_utc.isoformat(), "signer": state["signer"]}

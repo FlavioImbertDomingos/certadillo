@@ -78,6 +78,13 @@ def _init_runtime(settings: Settings) -> Runtime:
         signing_key(settings)  # created (or unlocked) now, so a wrong passphrase fails at startup
     register_inventory_collector(db.get_session)
     bootstrap(rt)
+    try:
+        from certadillo import selfdeps
+
+        with rt.platform() as p:
+            selfdeps.warn_at_startup(p.s, settings)
+    except Exception:  # noqa: BLE001 - a warning must never stop startup
+        logging.getLogger("certadillo").exception("self-dependency check failed")
     _rt = rt
     return rt
 

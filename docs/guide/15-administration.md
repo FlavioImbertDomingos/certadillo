@@ -63,6 +63,37 @@ The parent must allow subordinates (a pathlen 0 CA is refused). New issuance goe
 
 The root key ceremony, CA rollover and compromise procedures are in the [runbook](../RUNBOOK.md#root-key-ceremony).
 
+### CA rollover
+
+An issuing CA is replaced months ahead, with the same dual control as any new CA, so it never expires under certificates that are still in date:
+
+1. At half its life (earlier when the longest profile needs it), housekeeping asks for a successor: an approval named like `issuing-ca-1-r2`, with the same parent, key algorithm and lifetime, that needs **two different approvers**. The request is made by `system:ca-rollover`, not by a person, which is why it needs two.
+2. Once both approve, the successor is created as a **standby** CA. It publishes a CRL and signs nothing.
+3. When the old CA has less life left than the longest local profile plus `CERTADILLO_CA_ROLLOVER_MARGIN_DAYS` (default 14), housekeeping switches new issuance to the successor (audit event `ca.rollover.switch`). An admin can switch early with `POST /api/v1/cas/{old}/switch`.
+4. The old CA keeps publishing CRLs and answering OCSP for what it signed. Its certificates move over as they renew, or sooner with a renewal campaign on the old CA.
+
+```bash
+certadillo ca rollover                         # dates, state and who acts, per issuing CA
+certadillo ca set-owner issuing-ca-1 pki-team@bank.example
+curl -s "${A[@]}" $S/api/v1/cas/rollover
+```
+
+`CERTADILLO_CA_ROLLOVER` chooses how the successor is made:
+
+| Value | What happens |
+| --- | --- |
+| `approval` (default) | the two-approver request above; the server signs the successor with the parent's key |
+| `ceremony` | housekeeping only raises `CARolloverDue` for the owner, with the `certadillo ca create-issuing --standby --successor-of OLD` command to run with a ceremony token. Use it when the application's own credentials cannot sign with the parent, as with a Vault-held root |
+| `off` | nothing is planned; CA expiry alerts say a person must act |
+
+An issuing CA under an offline root always uses the ceremony: `ca offline-csr`, then `ca import-issuing --standby --successor-of OLD`.
+
+A policy folder pinned to the old CA (`issuing_ca`) does not follow the switch; `IssuanceTruncated` names the folder in time to repoint it.
+
+### Who acts
+
+Every CA expiry alert (`CAExpiring`, `IssuanceTruncated`, `NoValidIssuingCA`, `PinnedIssuingCAUnusable`, `UpstreamCAExpiring` and the two rollover alerts) carries `action` (`automatic` or `person`) and `owner` labels, and says the same in its text. A CA's owner is set with `certadillo ca set-owner` or `PUT /api/v1/cas/{name}/owner`; an upstream issuer's with `owner:` on the issuer in policies.yaml. A CA with nobody named shows `owner: unassigned`, so an alert cannot be closed on the assumption that someone else has it.
+
 ## HSM
 
 Set `CERTADILLO_SIGNER=pkcs11` with `CERTADILLO_PKCS11_LIB`, `CERTADILLO_PKCS11_TOKEN` and `CERTADILLO_PKCS11_PIN`. CA keys are generated on the token as sensitive, non-extractable and sign-only. Details and vendor library paths: [HSM guide](../HSM.md).
@@ -151,6 +182,9 @@ All settings are environment variables.
 | `CERTADILLO_VAULT_ADDR` / `_NAMESPACE` | | Vault, for `SIGNER=vault-transit` and `FIELD_CIPHER=vault` |
 | `CERTADILLO_VAULT_TOKEN_FILE` / `_TOKEN` | | the token: a file Vault Agent keeps fresh (re-read on every call; wins over `_TOKEN`), or a static token |
 | `CERTADILLO_VAULT_CACERT` | | CA bundle for Vault's TLS certificate |
+| `CERTADILLO_CA_ROLLOVER` | `approval` | how an issuing CA's successor is made: `approval` (two approvers), `ceremony` (a task for the owner) or `off`; see [CA rollover](#ca-rollover) |
+| `CERTADILLO_CA_ROLLOVER_MARGIN_DAYS` | `14` | the successor takes over this long before the old CA could no longer sign a full-length certificate |
+| `CERTADILLO_SELF_DEPENDENCY_FILES` | | comma-separated certificate files Certadillo's own access depends on (Vault Agent login certificate, the proxy's TLS certificate); reported if they chain to a Certadillo CA. See [self-dependency](30-self-dependency.md) |
 | `CERTADILLO_VAULT_SIGNER_MOUNT` / `_KEY_PREFIX` | `transit` / `certadillo-` | where CA keys live in Vault; key name is prefix + CA name |
 | `CERTADILLO_VAULT_TRANSIT_MOUNT` / `_KEY` | `transit` / `certadillo-fields` | the Transit key used for field encryption |
 | `CERTADILLO_CA_PERMITTED_DNS` / `_EXCLUDED_DNS` / `_PERMITTED_EMAIL` | | name constraints written into new issuing CAs |
