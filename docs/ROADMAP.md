@@ -13,12 +13,12 @@ interface it plugs into so contributors can pick one up.
 | [Phase 3.5: zero-trust access](#phase-35-zero-trust-access) | Done (console SSO shipped in Phase 6) | 4 of 4 |
 | [Security hardening](#security-hardening-from-the-threat-model) | Done except a separate signing service | 9 of 10 |
 | [Phase 7: enterprise CLM features](#phase-7-enterprise-clm-features) | Core features, console, code signing and SSH key discovery done; IIS/NetScaler/Key Vault push, native signing clients, SSH key rotation and follow-ups open | 8 of 15 |
-| [CA lifecycle: intermediates that do not expire unnoticed](#ca-lifecycle-intermediates-that-do-not-expire-unnoticed) | Issuance guards and upstream CA expiry done; approve-ahead rollover, alert owners, root rollover, custodians and dependency checks open | 2 of 7 |
+| [CA lifecycle: intermediates that do not expire unnoticed](#ca-lifecycle-intermediates-that-do-not-expire-unnoticed) | Issuance guards, upstream CA expiry, approve-ahead rollover and alert owners done; root rollover, custodians and dependency checks open | 4 of 7 |
 | [AI assistant: proposes, people approve](#ai-assistant-proposes-people-approve) | Read-only MCP server done; the assistant role, proposals and the rest open | 1 of 10 |
 | [Phase 4: workload identity](#phase-4-workload-identity) | Not started | 0 of 3 |
 | [Phase 5: post-quantum](#phase-5-post-quantum) | ML-DSA issuance and the agility drill done; composite certificates and hybrid key exchange tracking open | 2 of 4 |
 | [Phase 6: production hardening](#phase-6-production-hardening) | Done | 8 of 8 |
-| Total | | 46 of 83 |
+| Total | | 48 of 83 |
 
 Below, every item is marked done (shipped and tested) or open (not built
 yet). GitHub shows them as ticked and empty checkboxes, the knowledge base as
@@ -257,20 +257,25 @@ Certadillo does today and what closes the gap.
   active certificates and teams that depend on it; also exported as
   `certadillo_upstream_ca_expiry_timestamp_seconds` with Prometheus rules.
   Tested against real Vault and OpenBao roots.
-- [ ] **Approve-ahead rollover of issuing CAs.** Today a successor needs a
-  second person at the time it is created, by design: the application's own
-  token cannot sign with the root, so a compromised server cannot mint an
-  intermediate. Keep that, but move the approval months earlier: when an
-  issuing CA passes half its life, open a ceremony task naming the people who
-  must act; create the successor then and hold it unused; switch to it
-  automatically once the old CA has less life left than the longest profile;
-  keep the old CA publishing CRLs until its last certificate expires. Offline
-  roots follow the same flow with `ca offline-csr` and `ca import-issuing`.
-  Interface: `CAService`, approvals, a scheduled housekeeping step.
-- [ ] **Alerts say who acts.** Every CA expiry alert says either "renews
-  automatically, last done on DATE" or "needs a person" with that person's
-  name: an owner per CA (and per upstream issuer), shown in the console and
-  the alert labels, so a closed alert cannot rest on an assumption.
+- [x] **Approve-ahead rollover of issuing CAs** (December 2026). At half its
+  life (earlier when the longest profile needs it), housekeeping asks for a
+  successor through the approval queue; with no human requester, it needs two
+  different approvers. The successor is created as a standby CA that signs
+  nothing, and takes over once the old CA has less life left than the longest
+  profile plus a margin; the old CA keeps publishing CRLs. Where the server
+  cannot sign with the parent (an offline root, or `CERTADILLO_CA_ROLLOVER=ceremony`
+  for a Vault-held root), it raises `CARolloverDue` with the
+  `ca create-issuing --standby --successor-of` or `ca import-issuing --standby`
+  command instead. Interface: `ca/rollover.py`, `certadillo ca rollover`,
+  `GET /api/v1/cas/rollover`, `POST /api/v1/cas/{name}/switch`.
+- [x] **Alerts say who acts** (December 2026). Every CA expiry alert carries
+  `action` (automatic or person) and `owner` labels and says the same in its
+  text: "renews automatically" with the successor's dates, or "needs a person"
+  with the owner's name, or `unassigned` and how to set one. Owners are set per
+  CA (`certadillo ca set-owner`, `PUT /api/v1/cas/{name}/owner`, shown in
+  `GET /api/v1/cas`) and per upstream issuer (`owner:` in policies.yaml).
+  An on-track rollover lowers `CAExpiring` to info. Console display of the
+  owner is still to do.
 - [ ] **Root lead time and root rollover.** A root embedded in apps, devices
   and trust stores needs years of warning, not one: a separate threshold for
   roots (default three years). Root rollover tooling: a new root

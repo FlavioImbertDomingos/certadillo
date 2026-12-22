@@ -85,7 +85,8 @@ class CAService:
         now = datetime.now(timezone.utc)
         valid = self.issuing_cas(now)
         if not valid:
-            any_issuing = any(path_length(ca) == 0 for ca in self.s.query(CertificateAuthority).filter_by(is_root=False))
+            any_issuing = any(path_length(ca) == 0 and not ca.standby
+                              for ca in self.s.query(CertificateAuthority).filter_by(is_root=False))
             if any_issuing:
                 raise CAUnusable("every issuing CA has expired or is not valid yet; create a successor "
                                  "(POST /api/v1/cas, approved by a second person) or import one")
@@ -523,13 +524,13 @@ class CAService:
 
 def valid_issuing_cas(session, now: datetime | None = None) -> list[tuple[CertificateAuthority, x509.Certificate]]:
     """CAs that issue end-entity certificates (pathlen 0) and are valid now,
-    newest first. A CA that has expired, or whose validity has not started
-    yet, is left out."""
+    newest first. A CA that has expired, whose validity has not started yet,
+    or that is a standby successor waiting for its rollover, is left out."""
     now = now or datetime.now(timezone.utc)
     out = []
     for ca in session.query(CertificateAuthority).filter_by(is_root=False).order_by(CertificateAuthority.id.desc()):
-        if path_length(ca) != 0:
-            continue
+        if path_length(ca) != 0 or ca.standby:
+            continue  # a standby successor signs nothing until the rollover switches to it
         cert = x509.load_pem_x509_certificate(ca.cert_pem.encode())
         if cert.not_valid_before_utc <= now < cert.not_valid_after_utc:
             out.append((ca, cert))

@@ -479,6 +479,21 @@ class Platform:
         servicenow.check_approver(self, req, actor)
         if approve:
             self._still_valid(req)
+            needed = int((req.payload or {}).get("required_approvals", 1))
+            if needed > 1:
+                # Some requests (a CA rollover asked for by housekeeping, with no
+                # human requester) need several different approvers instead.
+                p = dict(req.payload)
+                given = list(p.get("approved_by") or [])
+                if actor.name in given:
+                    raise Forbidden("dual control: this approver has already approved; a different one must")
+                given.append(actor.name)
+                p["approved_by"] = given
+                req.payload = p
+                if len(given) < needed:
+                    record(self.s, actor.name, "approval.partial", f"approval:{req.id}",
+                           {"action": req.action, "comment": comment, "approvals": len(given), "needed": needed})
+                    return req
         req.status = "approved" if approve else "rejected"
         req.decided_by = actor.name
         req.decided_at = datetime.now(timezone.utc)
@@ -545,9 +560,14 @@ class Platform:
         elif req.action == "create_ca":
             parent = self.ca.get(p["parent"])
             alg = p.get("alg", "ec-p384")
-            self.ca.create_subordinate(parent, p["name"], years=p.get("years", 5), alg=alg)
+            new = self.ca.create_subordinate(parent, p["name"], years=p.get("years", 5), alg=alg)
+            new.standby = bool(p.get("standby"))
+            new.successor_of = p.get("successor_of")
+            new.owner = p.get("owner")
+            self.ca.generate_crl(new)
             record(self.s, req.decided_by, "ca.create", p["name"],
-                   {"parent": p["parent"], "approval": req.id, "alg": alg})
+                   {"parent": p["parent"], "approval": req.id, "alg": alg, "standby": new.standby,
+                    "successor_of": new.successor_of, "approved_by": p.get("approved_by")})
         elif req.action == "add_est_trust_anchor":
             self._add_trust_anchor(req.requested_by, p)
         elif req.action == "policy_change":

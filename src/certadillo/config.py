@@ -158,6 +158,16 @@ class Settings:
     ca_permitted_dns: list[str] = field(default_factory=lambda: _list("CA_PERMITTED_DNS"))
     ca_excluded_dns: list[str] = field(default_factory=lambda: _list("CA_EXCLUDED_DNS"))
     ca_permitted_email: list[str] = field(default_factory=lambda: _list("CA_PERMITTED_EMAIL"))
+    # Approve-ahead rollover of issuing CAs. "approval": housekeeping opens a
+    # two-approver request for a standby successor; "ceremony": it raises a task
+    # for the CA owner to run `certadillo ca create-issuing --standby` (use it
+    # when the application's own credentials cannot sign with the parent, as
+    # with a Vault-held root); "off": no rollover. An offline parent always
+    # means a ceremony.
+    ca_rollover: str = field(default_factory=lambda: _env("CA_ROLLOVER", "approval") or "approval")
+    # How long before the old CA could no longer sign a full-length certificate
+    # the standby successor takes over.
+    ca_rollover_margin_days: int = field(default_factory=lambda: int(_env("CA_ROLLOVER_MARGIN_DAYS", "14") or 14))
     # AD CS template audit: the live LDAP collector reads the Configuration
     # naming context. Read-only; a bind account with default domain read is enough.
     adcs_ldap_url: str | None = field(default_factory=lambda: _env("ADCS_LDAP_URL"))

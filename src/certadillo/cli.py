@@ -278,14 +278,18 @@ def ca_ceremony_policy(name, parent, init_):
               help="key algorithm of the new CA; ml-dsa-* makes a post-quantum CA (software keys only for now)")
 @click.option("--operator", required=True, help="the person running the ceremony")
 @click.option("--witness", required=True, help="the second person present")
-def ca_create_issuing(name, parent, years, alg, operator, witness):
+@click.option("--standby", is_flag=True, help="hold the new CA unused until the rollover switches to it")
+@click.option("--successor-of", "successor_of", help="the issuing CA this one replaces (with --standby)")
+def ca_create_issuing(name, parent, years, alg, operator, witness, standby, successor_of):
     """Key ceremony: create a new issuing CA signed by PARENT.
 
     Run it from an admin workstation with a short-lived ceremony token
     (deploy/vault/certadillo-ceremony.hcl) in CERTADILLO_VAULT_TOKEN, not from
     the application, whose own token cannot sign with the root key. The new CA
     becomes the default for new certificates; move existing ones with a renewal
-    campaign on the old CA. Both names go into the audit trail."""
+    campaign on the old CA. With --standby --successor-of OLD it is held unused
+    and takes over from OLD on the date `certadillo ca rollover` shows. Both
+    names go into the audit trail."""
     import re
 
     from certadillo.audit.log import record
@@ -295,6 +299,8 @@ def ca_create_issuing(name, parent, years, alg, operator, witness):
         raise click.ClickException("the witness must be a different person")
     if not re.fullmatch(r"[a-z0-9-]+", name):
         raise click.ClickException("CA names are lowercase letters, digits and hyphens")
+    if standby and not successor_of:
+        raise click.ClickException("--standby needs --successor-of: the CA it will replace")
     rt = init_runtime()
     with rt.platform() as p:
         parent_ca = p.ca.get(parent)
@@ -305,10 +311,13 @@ def ca_create_issuing(name, parent, years, alg, operator, witness):
             new = p.ca.create_subordinate(parent_ca, name, years=years, alg=alg)
         except ValueError as exc:
             raise click.ClickException(str(exc)) from None
+        new.standby, new.successor_of = standby, successor_of
+        if successor_of:
+            new.owner = p.ca.get(successor_of).owner
         p.ca.generate_crl(new)
         record(p.s, f"ceremony:{operator}", "ca.create", name,
                {"parent": parent, "operator": operator, "witness": witness, "key_ref": new.key_ref,
-                "signer": new.signer_type, "alg": alg})
+                "signer": new.signer_type, "alg": alg, "standby": standby, "successor_of": successor_of})
         p.commit()
         out = {"created": name, "parent": parent, "key_ref": new.key_ref, "signer": new.signer_type, "alg": alg}
     click.echo(json.dumps(out))
@@ -356,7 +365,9 @@ def ca_offline_csr(name, alg, operator, witness, out):
 @click.option("--root-name", default="root-ca", show_default=True)
 @click.option("--operator", required=True)
 @click.option("--witness", required=True)
-def ca_import_issuing(name, cert_file, root_file, root_name, operator, witness):
+@click.option("--standby", is_flag=True, help="hold it unused until the rollover switches to it")
+@click.option("--successor-of", "successor_of", help="the issuing CA this one replaces (with --standby)")
+def ca_import_issuing(name, cert_file, root_file, root_name, operator, witness, standby, successor_of):
     """Offline root ceremony, step 2: check the signed certificate (our key,
     signed by this root, a CA with pathlen 0, the required name constraints)
     and start issuing with it. Compare the printed root fingerprint with the
@@ -366,9 +377,41 @@ def ca_import_issuing(name, cert_file, root_file, root_name, operator, witness):
 
     with init_runtime().platform() as p:
         res = _ceremony(lambda: import_issuing(p, name, cert_file.read_text(), root_file.read_text(),
-                                               operator, witness, root_name))
+                                               operator, witness, root_name, standby, successor_of))
         p.commit()
     click.echo(json.dumps(res, indent=2))
+
+
+@ca.command("set-owner")
+@click.argument("name")
+@click.argument("owner")
+def ca_set_owner(name, owner):
+    """Name the person or team who acts when CA NAME needs a person."""
+    from certadillo.audit.log import record
+    from certadillo.runtime import init_runtime
+
+    with init_runtime().platform() as p:
+        ca = p.ca.get(name)
+        old, ca.owner = ca.owner, owner.strip()
+        record(p.s, "cli", "ca.owner", name, {"owner": ca.owner, "previous": old})
+        p.commit()
+    click.echo(json.dumps({"ca": name, "owner": owner.strip()}))
+
+
+@ca.command("rollover")
+def ca_rollover():
+    """Each issuing CA's rollover: when the successor is asked for, when it
+    takes over, its state, and who acts."""
+    from certadillo.ca import rollover
+    from certadillo.runtime import init_runtime
+
+    with init_runtime().platform() as p:
+        plans = rollover.plans(p.s, p.settings, p.policies)
+        by = {pl.ca: pl for pl in plans}
+        out = [{**pl.as_dict(), "responsibility": rollover.responsibility(p.s, p.settings, p.policies,
+                                                                         p.ca.get(pl.ca), by)}
+               for pl in plans]
+    click.echo(json.dumps(out, indent=2))
 
 
 @ca.command("import-crl")

@@ -156,6 +156,12 @@ class CertificateAuthority(Base):
     # RFC 3161 time-stamping unit signed by this CA (EKU timeStamping)
     tsa_cert_pem: Mapped[str | None] = mapped_column(Text, nullable=True)
     tsa_key_ref: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    # Approve-ahead rollover: a successor is created early and held unused
+    # (standby) until the CA it replaces runs short; see ca/rollover.py.
+    standby: Mapped[bool] = mapped_column(Boolean, default=False)
+    successor_of: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    # The person or team who acts when this CA needs a person (alerts name them)
+    owner: Mapped[str | None] = mapped_column(String(120), nullable=True)
     created_at: Mapped[datetime] = mapped_column(TZDateTime, default=utcnow)
 
 

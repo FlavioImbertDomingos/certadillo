@@ -38,17 +38,17 @@ groups:
   - name: certadillo-pki-service
     rules:
       - alert: CAExpiringCritical
-        expr: certadillo_ca_expiry_timestamp_seconds - time() < 180 * 86400
+        expr: certadillo_ca_expiry_timestamp_seconds{role="active"} - time() < 180 * 86400
         labels: {severity: critical}
         annotations:
-          summary: "CA {{ $labels.ca }} expires within 180 days; leaf lifetimes are already being cut short"
+          summary: "CA {{ $labels.ca }} expires within 180 days (owner: {{ $labels.owner }}); check `certadillo ca rollover` for whether its successor is ready"
           runbook_url: https://github.com/FlavioImbertDomingos/certadillo/blob/main/docs/RUNBOOK.md#caexpiring
 
       - alert: CAExpiringWithinYear
-        expr: (certadillo_ca_expiry_timestamp_seconds - time() < 365 * 86400) and (certadillo_ca_expiry_timestamp_seconds - time() >= 180 * 86400)
+        expr: (certadillo_ca_expiry_timestamp_seconds{role="active"} - time() < 365 * 86400) and (certadillo_ca_expiry_timestamp_seconds{role="active"} - time() >= 180 * 86400)
         labels: {severity: warning}
         annotations:
-          summary: "CA {{ $labels.ca }} expires within a year; start the rollover ceremony"
+          summary: "CA {{ $labels.ca }} expires within a year (owner: {{ $labels.owner }}); check `certadillo ca rollover`"
           runbook_url: https://github.com/FlavioImbertDomingos/certadillo/blob/main/docs/RUNBOOK.md#caexpiring
 
       - alert: IssuanceTruncated

@@ -69,7 +69,10 @@ class InventoryCollector:
             labels=["key_type"],
         )
         ca_exp = GaugeMetricFamily(
-            "certadillo_ca_expiry_timestamp_seconds", "notAfter of each CA certificate", labels=["ca"]
+            "certadillo_ca_expiry_timestamp_seconds",
+            "notAfter of each CA certificate; role is active, standby (a rollover successor not in use "
+            "yet) or replaced (its successor has taken over)",
+            labels=["ca", "role", "owner"],
         )
         upstream_ca_exp = GaugeMetricFamily(
             "certadillo_upstream_ca_expiry_timestamp_seconds",
@@ -127,11 +130,14 @@ class InventoryCollector:
                 upstream_ca_exp.add_metric([subject, fp, via], ts)
             for kt, n in qv.items():
                 weak.add_metric([kt], n)
-            for ca in s.query(CertificateAuthority).all():
+            all_cas = s.query(CertificateAuthority).all()
+            replaced = {c.successor_of for c in all_cas if c.successor_of and not c.standby}
+            for ca in all_cas:
                 from cryptography import x509
 
                 cert = x509.load_pem_x509_certificate(ca.cert_pem.encode())
-                ca_exp.add_metric([ca.name], cert.not_valid_after_utc.timestamp())
+                role = "standby" if ca.standby else "replaced" if ca.name in replaced else "active"
+                ca_exp.add_metric([ca.name, role, ca.owner or "unassigned"], cert.not_valid_after_utc.timestamp())
                 if ca.crl_last_generated:
                     crl_age.add_metric([ca.name], as_utc(ca.crl_last_generated).timestamp())
             open_alerts: dict[tuple[str, str], int] = {}

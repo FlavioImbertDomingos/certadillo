@@ -61,6 +61,9 @@ Authenticate with `X-API-Key: <key>` or `Authorization: Bearer <key>`. Errors ar
 | `POST` | `/api/v1/cas` | admin | request a subordinate CA (dual control; `alg` may be ml-dsa-65 or ml-dsa-87) |
 | `POST` | `/api/v1/cas/{name}/crl` | admin | publish a CRL signed in the offline ceremony for an offline root |
 | `GET` | `/api/v1/issuers` | admin, operator, approver, auditor | every CA that can sign: local CAs, AD CS, Vault PKI, upstream issuers; routing and counts, no credentials |
+| `GET` | `/api/v1/cas/rollover` | admin, operator, approver, auditor | each issuing CA's rollover dates, state and who acts |
+| `PUT` | `/api/v1/cas/{name}/owner` | admin | name who acts when the CA needs a person (`{"owner": "..."}`) |
+| `POST` | `/api/v1/cas/{name}/switch` | admin | switch to the standby successor of the CA now |
 | `GET` | `/api/v1/cas/keys` | admin, operator, auditor | where each CA key lives and whether it is reachable and intact (live check for Vault keys) |
 | `GET` | `/api/v1/alerts` | admin, operator, approver, auditor | open alerts (`include_resolved`) |
 | `GET` | `/api/v1/leaders` | admin, operator, auditor | which replica holds each background task's lease |
