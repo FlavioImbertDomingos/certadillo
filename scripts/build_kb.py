@@ -51,6 +51,7 @@ PAGES = [
     ("audit-shipping", "guide/25-audit-shipping.md", "Operate", "Audit shipping", "auditship"),
     ("automation", "guide/14-automation.md", "Operate", "Automation", None),
     ("mcp", "guide/29-mcp.md", "Operate", "AI agents (MCP)", None),
+    ("self-dependency", "guide/30-self-dependency.md", "Operate", "Renewal paths that depend on themselves", None),
     ("zero-trust-auth", "guide/21-zero-trust-auth.md", "Operate", "Zero-trust access (IdP)", None),
     ("administration", "guide/15-administration.md", "Operate", "Administration", None),
     ("api", "guide/16-api-reference.md", "Operate", "API reference", None),

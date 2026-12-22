@@ -164,6 +164,10 @@ class Settings:
     # when the application's own credentials cannot sign with the parent, as
     # with a Vault-held root); "off": no rollover. An offline parent always
     # means a ceremony.
+    # Certificate files Certadillo cannot find by itself that its own access
+    # depends on (Vault Agent's login certificate, the proxy's TLS certificate,
+    # a database client certificate); see selfdeps.py.
+    self_dependency_files: list[str] = field(default_factory=lambda: _list("SELF_DEPENDENCY_FILES"))
     ca_rollover: str = field(default_factory=lambda: _env("CA_ROLLOVER", "approval") or "approval")
     # How long before the old CA could no longer sign a full-length certificate
     # the standby successor takes over.

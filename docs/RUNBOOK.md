@@ -96,6 +96,14 @@ Certadillo cannot renew these, so the alert always needs a person. Its `owner` l
 2. Re-issue the certificates that chain to the old one before it expires: a renewal campaign selects them, and ACME clients follow ARI.
 3. The alert clears when no active certificate chains to the expiring CA any more, or the CA has a later expiry.
 
+## SelfDependency
+
+Certadillo's own access chains to one of its own CAs: a CA bundle it trusts for Vault, the audit sink or the database holds a Certadillo CA, a credential file in `CERTADILLO_SELF_DEPENDENCY_FILES` was issued by one, or a peer it relies on (Vault, the IdP, an audit sink, its own `BASE_URL`) presents a certificate from one. If that CA expires, Certadillo may be unable to log in or connect, and so unable to renew what broke. Warning; critical when the CA expires within 90 days. See [renewal paths that depend on themselves](guide/30-self-dependency.md).
+
+1. Read the `source` label: the setting, file or URL where the dependency is.
+2. Replace that credential or certificate with one from a CA outside Certadillo (or from a separate root Certadillo does not issue under). For Vault Agent, prefer AppRole or a cloud identity to the `cert` auth method.
+3. If it cannot be replaced, set up a break-glass path that does not use it, name the CA's owner (`certadillo ca set-owner`), and check its rollover is on track (`certadillo ca rollover`).
+
 ## AuditChainBroken
 
 `/api/v1/audit/verify` reports a hash mismatch: a row in `audit_events` was modified or deleted outside the application. Treat it as a security incident.

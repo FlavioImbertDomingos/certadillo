@@ -159,6 +159,7 @@ def evaluate(session, settings, policies: dict) -> list[Alert]:
     out.extend(_issuing_ca_alerts(session, policies, now))
     out.extend(_chain_ca_alerts(session, now, apps, teams, policies))
     out.extend(_integrity_alerts(session, settings, now))
+    out.extend(_self_dependency_alerts(session, settings, now))
     out.extend(_ca_key_alerts(session, settings, policies))
 
     for camp in session.query(RenewalCampaign).filter_by(status="active").all():
@@ -401,6 +402,26 @@ def _is_ca(pem: str) -> bool:
         return cert.extensions.get_extension_for_class(x509.BasicConstraints).value.ca
     except (x509.ExtensionNotFound, ValueError):
         return False
+
+
+def _self_dependency_alerts(session, settings, now) -> list[Alert]:
+    """Certadillo's own access chains to one of its own CAs: if that CA
+    expires, Certadillo may be unable to log in or connect, and so unable to
+    renew the very thing that broke."""
+    from certadillo import selfdeps
+
+    out = []
+    owners = {ca.name: ca.owner for ca in session.query(CertificateAuthority).all()}
+    for d in selfdeps.current(session, settings):
+        left = d.ca_not_after - now
+        sev = "critical" if left < timedelta(days=90) else "warning"
+        owner = owners.get(d.ca) or "unassigned"
+        out.append(Alert(_fp("selfdep", d.source, d.ca), "SelfDependency", sev,
+                         f"{d.sentence()}. If it expires, Certadillo may be unable to reach what it needs to renew "
+                         "it; issue that credential from a CA outside Certadillo, or keep a break-glass path",
+                         {"ca": d.ca, "source": d.source, "action": "person", "owner": owner},
+                         runbook=RUNBOOK + "selfdependency"))
+    return out
 
 
 def _owner(ca) -> dict:

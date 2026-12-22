@@ -24,6 +24,7 @@ curl -s -H "X-API-Key: $OPERATOR_KEY" $S/api/v1/alerts
 | `NoValidIssuingCA` | critical | no issuing CA is valid, so local issuance and renewal have stopped |
 | `PinnedIssuingCAUnusable` | critical | a policy folder is pinned to an issuing CA that has expired or is not valid yet |
 | `UpstreamCAExpiring` | warning / critical | a CA certificate Certadillo does not hold (in an upstream issuer's chain, or found by discovery or import) has under 365 / 180 days |
+| `SelfDependency` | warning / critical | Certadillo's own access (Vault's TLS, a login or client certificate, a peer it relies on) chains to one of its own CAs; critical within 90 days of that CA's expiry |
 | `CRLStale` | critical | an issuing CA's CRL was not re-signed for twice the CRL interval |
 | `AuditChainBroken` | critical | the audit hash chain fails verification |
 | `ApprovalPending` | warning | an approval has waited over 24 hours |

@@ -13,12 +13,12 @@ interface it plugs into so contributors can pick one up.
 | [Phase 3.5: zero-trust access](#phase-35-zero-trust-access) | Done (console SSO shipped in Phase 6) | 4 of 4 |
 | [Security hardening](#security-hardening-from-the-threat-model) | Done except a separate signing service | 9 of 10 |
 | [Phase 7: enterprise CLM features](#phase-7-enterprise-clm-features) | Core features, console, code signing and SSH key discovery done; IIS/NetScaler/Key Vault push, native signing clients, SSH key rotation and follow-ups open | 8 of 15 |
-| [CA lifecycle: intermediates that do not expire unnoticed](#ca-lifecycle-intermediates-that-do-not-expire-unnoticed) | Issuance guards, upstream CA expiry, approve-ahead rollover and alert owners done; root rollover, custodians and dependency checks open | 4 of 7 |
+| [CA lifecycle: intermediates that do not expire unnoticed](#ca-lifecycle-intermediates-that-do-not-expire-unnoticed) | Issuance guards, upstream CA expiry, approve-ahead rollover, alert owners and self-dependency checks done; root rollover and custodians open | 5 of 7 |
 | [AI assistant: proposes, people approve](#ai-assistant-proposes-people-approve) | Read-only MCP server done; the assistant role, proposals and the rest open | 1 of 10 |
 | [Phase 4: workload identity](#phase-4-workload-identity) | Not started | 0 of 3 |
 | [Phase 5: post-quantum](#phase-5-post-quantum) | ML-DSA issuance and the agility drill done; composite certificates and hybrid key exchange tracking open | 2 of 4 |
 | [Phase 6: production hardening](#phase-6-production-hardening) | Done | 8 of 8 |
-| Total | | 48 of 83 |
+| Total | | 49 of 83 |
 
 Below, every item is marked done (shipped and tested) or open (not built
 yet). GitHub shows them as ticked and empty checkboxes, the knowledge base as
@@ -286,12 +286,16 @@ Certadillo does today and what closes the gap.
   Vault or OpenBao unseal or recovery shares), an alert when a holder leaves
   (from the IdP or SCIM) so the secret is re-split that week, and a yearly
   emergency-unlock drill tracked like the crypto-agility drill.
-- [ ] **No renewal path that depends on itself.** Document the circular
-  dependencies to avoid (Vault Agent or OpenBao Agent logging in with a
-  certificate Certadillo issued; EST devices that can only re-enroll with a
-  certificate under the expiring CA) and warn at startup when Certadillo's own
-  credentials, such as its Vault token's login certificate or its TLS
-  certificate, chain to one of its own CAs.
+- [x] **No renewal path that depends on itself** (December 2026). The loops
+  to avoid are documented ([guide](guide/30-self-dependency.md)): Vault or
+  OpenBao Agent logging in with a Certadillo certificate, Vault's or
+  Certadillo's own TLS from its own CA, EST devices that can only re-enroll
+  under the expiring CA, the database or IdP behind a Certadillo CA.
+  Certadillo warns at startup and raises `SelfDependency` when a CA bundle it
+  trusts (Vault, audit sink, database), a credential file listed in
+  `CERTADILLO_SELF_DEPENDENCY_FILES`, or the TLS certificate a peer presents
+  (Vault, the IdP, audit sinks, its own `BASE_URL`, probed through the egress
+  allow-list) chains to one of its own CAs. Interface: `selfdeps.py`.
 
 ## AI assistant: proposes, people approve
 

@@ -182,6 +182,9 @@ All settings are environment variables.
 | `CERTADILLO_VAULT_ADDR` / `_NAMESPACE` | | Vault, for `SIGNER=vault-transit` and `FIELD_CIPHER=vault` |
 | `CERTADILLO_VAULT_TOKEN_FILE` / `_TOKEN` | | the token: a file Vault Agent keeps fresh (re-read on every call; wins over `_TOKEN`), or a static token |
 | `CERTADILLO_VAULT_CACERT` | | CA bundle for Vault's TLS certificate |
+| `CERTADILLO_CA_ROLLOVER` | `approval` | how an issuing CA's successor is made: `approval` (two approvers), `ceremony` (a task for the owner) or `off`; see [CA rollover](#ca-rollover) |
+| `CERTADILLO_CA_ROLLOVER_MARGIN_DAYS` | `14` | the successor takes over this long before the old CA could no longer sign a full-length certificate |
+| `CERTADILLO_SELF_DEPENDENCY_FILES` | | comma-separated certificate files Certadillo's own access depends on (Vault Agent login certificate, the proxy's TLS certificate); reported if they chain to a Certadillo CA. See [self-dependency](30-self-dependency.md) |
 | `CERTADILLO_VAULT_SIGNER_MOUNT` / `_KEY_PREFIX` | `transit` / `certadillo-` | where CA keys live in Vault; key name is prefix + CA name |
 | `CERTADILLO_VAULT_TRANSIT_MOUNT` / `_KEY` | `transit` / `certadillo-fields` | the Transit key used for field encryption |
 | `CERTADILLO_CA_PERMITTED_DNS` / `_EXCLUDED_DNS` / `_PERMITTED_EMAIL` | | name constraints written into new issuing CAs |

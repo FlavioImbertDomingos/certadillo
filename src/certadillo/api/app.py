@@ -391,6 +391,12 @@ def _run_housekeeping() -> dict:
         except Exception:  # noqa: BLE001 - CRLs and alerts still run; the alert names the stuck CA
             log.exception("CA rollover step failed")
             p.s.rollback()
+        try:
+            from certadillo import selfdeps
+
+            selfdeps.refresh_probes(p.s, rt.settings)
+        except Exception:  # noqa: BLE001
+            log.exception("self-dependency probes failed")
         from certadillo.audit.log import maybe_anchor
 
         maybe_anchor(p.s, rt.settings)
