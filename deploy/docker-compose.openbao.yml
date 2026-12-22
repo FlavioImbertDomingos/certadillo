@@ -6,7 +6,7 @@
 # docs/guide/28-vault-openbao.md for production.
 services:
   openbao:
-    image: openbao/openbao:2.7.3
+    image: openbao/openbao:2.7.4
     command: ["server", "-dev", "-dev-listen-address=0.0.0.0:8200"]
     environment:
       BAO_DEV_ROOT_TOKEN_ID: ${OPENBAO_DEV_ROOT_TOKEN:?set OPENBAO_DEV_ROOT_TOKEN}
@@ -19,7 +19,7 @@ services:
       retries: 20
 
   openbao-bootstrap:
-    image: openbao/openbao:2.7.3
+    image: openbao/openbao:2.7.4
     entrypoint: ["/bin/sh", "/openbao/config/bootstrap.sh"]
     user: "0"
     environment:

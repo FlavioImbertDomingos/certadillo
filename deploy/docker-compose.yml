@@ -53,7 +53,7 @@ services:
     ports: ["${CERTADILLO_PORT:-8080}:8080"]
 
   prometheus:
-    image: prom/prometheus:v3.16.0
+    image: prom/prometheus:v3.17.0
     command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.retention.time=30d"]
     volumes:
       - ./prometheus:/etc/prometheus:ro
@@ -61,13 +61,13 @@ services:
     depends_on: [certadillo, alertmanager]
 
   alertmanager:
-    image: prom/alertmanager:v0.35.0
+    image: prom/alertmanager:v0.35.1
     volumes:
       - ./alertmanager:/etc/alertmanager:ro
     ports: ["9093:9093"]
 
   grafana:
-    image: grafana/grafana:13.3.1
+    image: grafana/grafana:13.4.0
     environment:
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
       GF_AUTH_ANONYMOUS_ENABLED: "false"
