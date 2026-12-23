@@ -38,6 +38,8 @@ The alert says who acts, in its text and in two labels: `action` is `automatic` 
 
 `certadillo ca rollover` shows every issuing CA's dates, state and owner.
 
+For a root (`kind: root`) the alert starts three years ahead, because the new root has to reach trust stores, apps and devices before the old one expires. Start a [root rollover](guide/15-administration.md#root-rollover) (`certadillo ca root-rollover`, or the offline ceremony and `ca import-root`), send the new root to every team that manages a trust store, and, if the new root is on standby, activate it once they have it (`certadillo ca root-activate OLD`). The alert's text says which step is next.
+
 ## CARolloverAwaitingApproval
 
 Housekeeping asked for the successor of an issuing CA (at half its life) and the request still lacks approvers. It needs two different approvers; the alert gives the approval ID and how many are missing. Warning at first, critical once the switch date is within the margin (`CERTADILLO_CA_ROLLOVER_MARGIN_DAYS`, default 14).
@@ -154,6 +156,8 @@ Run with at least two custodians and an auditor, on an offline machine with the 
 4. Import the issuing CA CSR produced on the online HSM, sign it (5 years, pathlen 0), export the certificate.
 5. Sign an initial root CRL (30 days) and schedule the next CRL ceremony before it expires.
 6. Store the root HSM and backups in separate safes.
+
+To replace a root, run the same ceremony for the new root with a different name and path length 2, cross-sign it with the old root and the old root with it, and publish both with `certadillo ca import-root`. See [root rollover](guide/15-administration.md#root-rollover).
 
 ## RenewalCampaignOverdue
 

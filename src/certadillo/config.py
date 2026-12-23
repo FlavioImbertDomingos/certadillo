@@ -168,6 +168,11 @@ class Settings:
     # depends on (Vault Agent's login certificate, the proxy's TLS certificate,
     # a database client certificate); see selfdeps.py.
     self_dependency_files: list[str] = field(default_factory=lambda: _list("SELF_DEPENDENCY_FILES"))
+    # A root is built into trust stores and devices, so it is warned about
+    # years ahead, not one year like other CAs.
+    root_expiry_warn_days: int = field(default_factory=lambda: int(_env("ROOT_EXPIRY_WARN_DAYS", "1095") or 1095))
+    root_expiry_critical_days: int = field(
+        default_factory=lambda: int(_env("ROOT_EXPIRY_CRITICAL_DAYS", "365") or 365))
     ca_rollover: str = field(default_factory=lambda: _env("CA_ROLLOVER", "approval") or "approval")
     # How long before the old CA could no longer sign a full-length certificate
     # the standby successor takes over.

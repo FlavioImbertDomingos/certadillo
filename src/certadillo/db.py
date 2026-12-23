@@ -162,6 +162,10 @@ class CertificateAuthority(Base):
     successor_of: Mapped[str | None] = mapped_column(String(120), nullable=True)
     # The person or team who acts when this CA needs a person (alerts name them)
     owner: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    # Root rollover (ca/rootroll.py): on a new root, its certificate signed by
+    # the root it replaces; on the old root, its certificate signed by the new one.
+    cross_cert_pem: Mapped[str | None] = mapped_column(Text, nullable=True)
+    link_cert_pem: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(TZDateTime, default=utcnow)
 
 

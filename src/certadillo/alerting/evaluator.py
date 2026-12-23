@@ -113,7 +113,16 @@ def evaluate(session, settings, policies: dict) -> list[Alert]:
         pl = plan_by_ca.get(ca.name)
         if ca.standby or (pl is not None and pl.state == "switched"):
             pass  # a standby successor, or a replaced CA: nothing new will depend on it
-        elif left < timedelta(days=365):
+        elif ca.is_root and (pl is None) and left < timedelta(days=settings.root_expiry_warn_days):
+            # a root lives in trust stores and devices: years of warning, and
+            # a person always acts (see the root rollover in ca/rootroll.py)
+            sev = "critical" if left < timedelta(days=settings.root_expiry_critical_days) else "warning"
+            msg = (f"root CA {ca.name} expired on {cert.not_valid_after_utc:%Y-%m-%d %H:%M} UTC"
+                   if left <= timedelta(0) else f"root CA {ca.name} expires in {left.days} days")
+            out.append(Alert(_fp("ca", ca.name), "CAExpiring", sev, f"{msg}; {who['detail']}",
+                             {"ca": ca.name, "action": who["action"], "owner": who["owner"], "kind": "root"},
+                             runbook=RUNBOOK + "caexpiring"))
+        elif not ca.is_root and left < timedelta(days=365):
             sev = "critical" if left < timedelta(days=180) else "warning"
             if who["action"] == "automatic" and left > timedelta(0):
                 sev = "info"  # on track: the successor is approved or will be asked for in time

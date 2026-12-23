@@ -133,6 +133,12 @@ def plans(session, settings, policies: dict, now: datetime | None = None) -> lis
         else:
             st = None
         parent = session.get(CertificateAuthority, ca.parent_id) if ca.parent_id else None
+        if parent is not None and parent.is_root:
+            # after a root rollover, successors are made under the new root
+            newer = session.query(CertificateAuthority).filter_by(successor_of=parent.name, is_root=True,
+                                                                  standby=False).one_or_none()
+            if newer is not None:
+                parent = newer
         mode = settings.ca_rollover if settings.ca_rollover in ("approval", "ceremony", "off") else "approval"
         notes = []
         if parent is not None and parent.signer_type == "offline" and mode != "off":
@@ -204,10 +210,11 @@ def switch(platform, ca_name: str, actor: str) -> CertificateAuthority:
     if not cert.not_valid_before_utc <= now < cert.not_valid_after_utc:
         raise ValueError(f"successor {succ.name} is not valid now")
     succ.standby = False
-    if not succ.crl_der:
-        platform.ca.generate_crl(succ)
+    if not succ.crl_der and not succ.is_root:
+        platform.ca.generate_crl(succ)  # a root's CRL is signed when first asked for (or at the ceremony)
     s.flush()
-    record(s, actor, "ca.rollover.switch", ca_name, {"successor": succ.name})
+    record(s, actor, "ca.root.activate" if succ.is_root else "ca.rollover.switch", ca_name,
+           {"successor": succ.name})
     log.info("issuing CA %s replaced by %s", ca_name, succ.name)
     return succ
 
@@ -220,8 +227,19 @@ def responsibility(session, settings, policies: dict, ca: CertificateAuthority,
     nobody = "" if ca.owner else "; nobody is named as its owner: set one with `certadillo ca set-owner`"
     p = (plan_by_ca or {}).get(ca.name)
     if ca.is_root:
+        newer = session.query(CertificateAuthority).filter_by(successor_of=ca.name, is_root=True).one_or_none()
+        if newer is not None and newer.standby:
+            return {"action": "person", "owner": owner,
+                    "detail": f"successor root {newer.name} is published but on standby: once trust stores and "
+                              f"devices trust it, activate it (`certadillo ca root-activate {ca.name}`) so new "
+                              f"issuing CAs are made under it (owner: {owner}){nobody}"}
+        if newer is not None:
+            return {"action": "person", "owner": owner,
+                    "detail": f"successor root {newer.name} is published with its cross certificate; trust "
+                              f"stores and devices must add it before this one expires (owner: {owner}){nobody}"}
         return {"action": "person", "owner": owner,
-                "detail": f"needs a person: a root is replaced by hand (owner: {owner}){nobody}"}
+                "detail": f"needs a person: start a root rollover (`certadillo ca root-rollover`, or the offline "
+                          f"ceremony) and give relying parties years to trust the new root (owner: {owner}){nobody}"}
     if p is None:
         return {"action": "person", "owner": owner, "detail": f"needs a person (owner: {owner}){nobody}"}
     last = ""
