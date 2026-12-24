@@ -25,10 +25,13 @@ COLUMNS = (
 
 
 def upgrade() -> None:
+    oracle = op.get_bind().dialect.name == "oracle"
     for table, column, type_ in COLUMNS:
         with op.batch_alter_table(table) as b:
             b.alter_column(column, existing_type=type_, nullable=True)
-        op.execute(sa.text(f"UPDATE {table} SET {column} = NULL WHERE {column} = ''"))  # noqa: S608 - names are the constants above
+        # Oracle already stores '' as NULL, and cannot compare a CLOB (Text) with '='
+        if not oracle:
+            op.execute(sa.text(f"UPDATE {table} SET {column} = NULL WHERE {column} = ''"))  # noqa: S608 - names are the constants above
 
 
 def downgrade() -> None:
