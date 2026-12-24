@@ -192,3 +192,25 @@ def test_adcs_security_descriptor(data):
         SecurityDescriptor.parse(data)
     except ValueError:
         pass
+
+
+def test_an_unknown_signature_algorithm_is_a_finding_not_an_error(server):
+    """Found by the fuzzer: a certificate whose signature algorithm OID was
+    corrupted (1.2.840.10045.4.3.2 to 1.1.840.10045.4.3.2) still parses, and
+    grading it raised UnsupportedAlgorithm, so the import answered 500."""
+    key = ec.generate_private_key(ec.SECP256R1())
+    name = x509.Name([x509.NameAttribute(x509.NameOID.COMMON_NAME, "odd-sig.fuzz.bank.internal")])
+    from datetime import datetime, timedelta, timezone
+
+    now = datetime.now(timezone.utc)
+    der = (x509.CertificateBuilder().subject_name(name).issuer_name(name).public_key(key.public_key())
+           .serial_number(10).not_valid_before(now).not_valid_after(now + timedelta(days=30))
+           .sign(key, hashes.SHA256())).public_bytes(serialization.Encoding.DER)
+    good = bytes.fromhex("06082a8648ce3d040302")  # OID 1.2.840.10045.4.3.2, ecdsa-with-SHA256
+    bad = bytes.fromhex("060829") + good[3:]       # first arc pair 1.1 instead of 1.2
+    assert der.count(good) == 2
+    odd = x509.load_der_x509_certificate(der.replace(good, bad))
+    r = server.post("/api/v1/inventory/import", headers=ADMIN, json={
+        "pem": odd.public_bytes(serialization.Encoding.PEM).decode(), "location": "fuzz"})
+    assert r.status_code == 200, r.text
+    assert "unknown_signature" in r.json()[0]["findings"]

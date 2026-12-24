@@ -185,6 +185,10 @@ def test_budget_and_open_cap(client):
 
 
 def test_ca_successor_campaign_and_folder_proposals(client):
+    from conftest import issue
+
+    _, h_app = onboard(client)
+    issue(client, h_app)  # the campaign's criteria must match a real certificate
     h = _assistant(client)
     r = _propose(client, h,
                  {"kind": "ca_successor", "params": {"ca": "issuing-ca-1"}, "reasoning": "expires in 4 years",

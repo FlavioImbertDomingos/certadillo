@@ -236,6 +236,7 @@ function proposalBlock(r) {
   if (!pr) return "";
   const who = [pr.model, pr.prompt_version && `prompt ${pr.prompt_version}`, pr.client].filter(Boolean).join(", ");
   return html`<div class="proposal"><strong>${pr.title}</strong> <span class="muted">(batch ${pr.batch}${who ? ", " + who : ""})</span>
+    ${(pr.warnings || []).map(w => html`<div class="pill critical">Check: ${w}</div>`)}
     <div class="muted">The agent's reasoning, written by the agent and not checked by Certadillo:</div>
     <blockquote>${pr.reasoning}</blockquote>
     <div class="muted">Evidence it cites:</div>
