@@ -44,10 +44,10 @@ class State:
         s = self.secret
         gone = {c.id for c in self.gone}
         return {
-            "name": s.name, "kind": s.kind, "protects": s.protects, "threshold": s.threshold,
-            "owner": s.owner, "description": s.description,
+            "name": s.name, "kind": s.kind, "protects": s.protects or "", "threshold": s.threshold,
+            "owner": s.owner, "description": s.description or "",
             "custodians": [{"id": c.id, "holder": c.holder, "email": c.email, "principal": c.principal,
-                            "share_label": c.share_label, "status": "left" if c.id in gone else "active",
+                            "share_label": c.share_label or "", "status": "left" if c.id in gone else "active",
                             "added_at": as_utc(c.added_at).isoformat()} for c in self.custodians],
             "usable": self.usable,
             "quorum": "at risk" if self.usable < s.threshold else
@@ -95,8 +95,8 @@ def add_secret(session, actor: str, name: str, kind: str, threshold: int, protec
         raise BreakGlassError("threshold is at least 1")
     if session.query(BreakGlassSecret).filter_by(name=name).first():
         raise BreakGlassError(f"break-glass secret {name} already exists")
-    s = BreakGlassSecret(name=name, kind=kind, threshold=threshold, protects=protects, owner=owner,
-                         description=description)
+    s = BreakGlassSecret(name=name, kind=kind, threshold=threshold, protects=protects or None,
+                         owner=owner or None, description=description or None)
     session.add(s)
     session.flush()
     record(session, actor, "breakglass.secret.add", name,
@@ -111,7 +111,7 @@ def add_custodian(session, actor: str, name: str, holder: str, email: str | None
     if any(_norm(c.holder) == _norm(holder) and c.status == "active" for c in current):
         raise BreakGlassError(f"{holder} already holds {name}")
     c = Custodian(secret_id=s.id, holder=holder.strip(), email=(email or "").strip() or None,
-                  principal=(principal or "").strip() or None, share_label=share_label, added_by=actor)
+                  principal=(principal or "").strip() or None, share_label=share_label or None, added_by=actor)
     session.add(c)
     session.flush()
     record(session, actor, "breakglass.custodian.add", name,
@@ -168,7 +168,7 @@ def record_drill(session, actor: str, name: str, participants: list[str], outcom
         raise BreakGlassError(f"a passed drill needs {s.threshold} different current holders of {name}; "
                               f"{len(present)} took part" + (f" (not current holders: {', '.join(unknown)})"
                                                              if unknown else ""))
-    d = UnlockDrill(secret_id=s.id, participants=list(participants), outcome=outcome, notes=notes,
+    d = UnlockDrill(secret_id=s.id, participants=list(participants), outcome=outcome, notes=notes or None,
                     recorded_by=actor)
     session.add(d)
     session.flush()
