@@ -76,6 +76,14 @@ def _assign_owner(platform, params: dict) -> tuple[str, dict, str]:
         raise ProposalError("assign_owner needs an existing certificate_id and app_id")
     if c.app_id is not None:
         raise ProposalError(f"certificate {c.id} already belongs to an app")
+    # Supported by what Certadillo can check, whatever the reasoning says: one of
+    # the certificate's names must be one the app was approved for at onboarding.
+    from certadillo.policy.engine import domain_allowed
+
+    names = sorted({n for n in [c.common_name, *(c.sans or [])] if n})
+    if not any(domain_allowed(n, app.allowed_domains or []) for n in names):
+        raise ProposalError(f"not supported by the evidence Certadillo can check: none of the certificate's names "
+                            f"({', '.join(names[:5]) or 'none'}) is in app {app.name}'s allowed domains")
     return "assign_certificate", {"certificate_id": c.id, "serial": c.serial_hex, "common_name": c.common_name,
                                   "app_id": app.id, "app": app.name}, f"{c.common_name} -> {app.name}"
 
@@ -86,6 +94,11 @@ def _renewal_campaign(platform, params: dict) -> tuple[str, dict, str]:
         raise ProposalError("renewal_campaign needs name, reason and criteria")
     if params.get("immediate"):
         raise ProposalError("an assistant cannot propose immediate revocation; propose a campaign window instead")
+    from certadillo.enrollment.ari import _matching
+
+    matched = _matching(platform.s, criteria)
+    if not matched:
+        raise ProposalError("not supported: the criteria match no active certificate")
     hours = int(params.get("renew_within_hours", 72))
     if not 24 <= hours <= 720:
         raise ProposalError("renew_within_hours is between 24 and 720 for a proposed campaign")
@@ -129,6 +142,22 @@ def _folder_setting(platform, params: dict) -> tuple[str, dict, str]:
     return "policy_change", payload, f"folder {f.name}: {key} = {params['value']!r}"
 
 
+def _warnings(platform, kind: str, payload: dict, reasoning: str, evidence: list[dict]) -> list[str]:
+    """Things the approver should know: the agent's text, or the record it is
+    about, contains text that reads like instructions."""
+    from certadillo.untrusted import suspicious_in
+
+    out = []
+    if suspicious_in(reasoning, *(e.get("excerpt", "") for e in evidence), *(e.get("ref", "") for e in evidence)):
+        out.append("the agent's reasoning or evidence contains text that reads like instructions; check that it "
+                   "is not repeating something written into a certificate or record")
+    if kind == "assign_owner":
+        c = platform.s.get(Certificate, payload["certificate_id"])
+        if suspicious_in(c.common_name, *(c.sans or []), c.location or "", c.issuer or ""):
+            out.append("the certificate's subject, names or location contain text that reads like instructions")
+    return out
+
+
 BUILD = {"assign_owner": _assign_owner, "renewal_campaign": _renewal_campaign, "ca_successor": _ca_successor,
          "folder_setting": _folder_setting}
 
@@ -153,11 +182,13 @@ def propose(platform, actor, items: list[dict], meta: dict) -> list[dict]:
             action, payload, title = BUILD[kind](platform, item.get("params") or {})
         except (TypeError, ValueError, LookupError) as exc:
             raise ProposalError(f"proposal {i + 1} ({kind}): {exc}") from None
-        built.append((kind, action, payload, title, reasoning[:REASONING_MAX], _evidence(item.get("evidence"))))
+        evidence = _evidence(item.get("evidence"))
+        built.append((kind, action, payload, title, reasoning[:REASONING_MAX], evidence,
+                      _warnings(platform, kind, payload, reasoning, evidence)))
     out = []
-    for kind, action, payload, title, reasoning, evidence in built:
+    for kind, action, payload, title, reasoning, evidence, warnings in built:
         payload["proposal"] = {"kind": kind, "by": actor.name, "batch": batch, "title": title,
-                               "reasoning": reasoning, "evidence": evidence, **meta}
+                               "reasoning": reasoning, "evidence": evidence, "warnings": warnings, **meta}
         req = ApprovalRequest(action=action, payload=payload, requested_by=actor.name)
         platform.s.add(req)
         platform.s.flush()

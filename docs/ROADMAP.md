@@ -14,11 +14,11 @@ interface it plugs into so contributors can pick one up.
 | [Security hardening](#security-hardening-from-the-threat-model) | Done except a separate signing service | 9 of 10 |
 | [Phase 7: enterprise CLM features](#phase-7-enterprise-clm-features) | Core features, console, code signing and SSH key discovery done; IIS/NetScaler/Key Vault push, native signing clients, SSH key rotation and follow-ups open | 8 of 15 |
 | [CA lifecycle: intermediates that do not expire unnoticed](#ca-lifecycle-intermediates-that-do-not-expire-unnoticed) | Done | 7 of 7 |
-| [AI assistant: proposes, people approve](#ai-assistant-proposes-people-approve) | Read-only MCP server, the assistant role and proposals done; the rest open | 3 of 10 |
+| [AI assistant: proposes, people approve](#ai-assistant-proposes-people-approve) | Read-only MCP server, the assistant role, proposals and untrusted-input handling done; the rest open | 4 of 10 |
 | [Phase 4: workload identity](#phase-4-workload-identity) | Not started | 0 of 3 |
 | [Phase 5: post-quantum](#phase-5-post-quantum) | ML-DSA issuance and the agility drill done; composite certificates and hybrid key exchange tracking open | 2 of 4 |
 | [Phase 6: production hardening](#phase-6-production-hardening) | Done | 8 of 8 |
-| Total | | 53 of 83 |
+| Total | | 54 of 83 |
 
 Below, every item is marked done (shipped and tested) or open (not built
 yet). GitHub shows them as ticked and empty checkboxes, the knowledge base as
@@ -360,13 +360,18 @@ policy, approving anything, or taking part in a key ceremony.
   reasoning, which the console shows marked as the agent's own text. Checked
   when proposed and again when approved; batches of at most five.
   Interface: `proposals.py`, `ApprovalRequest`, the console approvals view.
-- [ ] **Certificate data is untrusted input.** Subjects, SANs, organization
-  fields, discovered hostnames, CMDB records and ticket text are written by
-  whoever made them. Tool results return them as structured fields with their
-  origin ("certificate subject, set by the requester"), never as instructions.
-  A test corpus of injected values (in CN, OU, SAN, ServiceNow descriptions)
-  must not lead to any proposal the evidence does not support. Interface: the
-  MCP tool schemas, a test suite.
+- [x] **Certificate data is untrusted input** (December 2026). MCP tool
+  results carry `origins` (who wrote each kind of field: "certificate subject,
+  set by whoever requested the certificate") and `suspicious_text` (values
+  that read like instructions, by path), and leave the values as they are.
+  Proposals are checked against what Certadillo can verify, not the agent's
+  reasoning: an owner only for a certificate whose names are in the app's
+  allowed domains, a campaign only for criteria that match active
+  certificates; the approver is warned when the reasoning, the evidence or
+  the certificate contains instruction-like text. A corpus of injected values
+  in CN, OU, DNS and URI SANs, discovery locations, team names and ticket
+  text, played by an agent that obeys every one, gets no proposal through.
+  Interface: `untrusted.py`, `proposals.py`, `tests/test_untrusted_input.py`.
 - [ ] **Owner finder.** For `UnmanagedCertificate`, gather evidence from DNS,
   the scan location, Certificate Transparency, the ServiceNow CMDB and repo
   history, and propose the app and team with the evidence attached. Assigning

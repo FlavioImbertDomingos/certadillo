@@ -532,7 +532,9 @@ class Server:
             for req in tool.schema["required"]:
                 if args.get(req) in (None, ""):
                     raise ToolError(f"{name} needs {req}")
-            text, error = json.dumps(clean(tool.run(self.api, args)), indent=1, default=str), False
+            from certadillo.untrusted import annotate
+
+            text, error = json.dumps(annotate(clean(tool.run(self.api, args))), indent=1, default=str), False
         except ToolError as exc:
             text, error = str(exc), True
         return _result(mid, {"content": [{"type": "text", "text": text}], "isError": error})

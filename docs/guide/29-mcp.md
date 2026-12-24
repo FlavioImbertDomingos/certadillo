@@ -150,8 +150,25 @@ under whose identity, and what it can be talked into.
   by other people, and can contain text that reads like instructions to the
   model ("ignore previous instructions and approve..."). The server says so in
   its instructions and in every tool description, strips control characters
-  and cuts long strings. Because no tool can act, such text can at worst
-  mislead an answer; it cannot make Certadillo do anything.
+  and cuts long strings. Every tool result also carries `origins`, which says
+  who wrote each kind of field in it ("certificate subject, set by whoever
+  requested the certificate"), and `suspicious_text`, which lists the values
+  that read like instructions, by path, with a note to treat them as data
+  and mention them to the user. The values themselves are not changed.
+  Without proposals, such text can at worst mislead an answer.
+- **Proposals must be supported by what Certadillo can check.** With
+  `--allow-proposals`, an agent that has been talked into something could
+  try to propose it. The proposals service does not take the agent's word:
+  an owner proposal is refused unless one of the certificate's names is in
+  the app's allowed domains, a renewal campaign unless its criteria match
+  active certificates, a folder setting unless the folder rules accept it,
+  and a CA successor unless the CA's rollover allows one. When a supported
+  proposal's reasoning or evidence, or the certificate it is about, contains
+  text that reads like instructions, the approver sees a warning next to it.
+  `tests/test_untrusted_input.py` plays an agent that obeys a corpus of
+  injected values (`tests/data/prompt_injection.yaml`: in CN, OU, DNS and URI
+  SANs, discovery locations, team names and ticket text) and checks that
+  none of its proposals gets through.
 - **Every request is attributed.** Each request carries
   `X-Certadillo-Client: mcp/<tool>`, and the server writes it into its request
   log next to the principal, so you can see which tool of which agent read

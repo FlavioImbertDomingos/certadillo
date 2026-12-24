@@ -498,8 +498,15 @@ def grade_certificate(cert: x509.Certificate, policies: dict, is_public: bool = 
     if ktype == "rsa" and bits < 2048:
         findings.append(("weak_key", f"RSA {bits}"))
     sig_oid = cert.signature_algorithm_oid.dotted_string
-    if cert.signature_hash_algorithm is not None and cert.signature_hash_algorithm.name in ("sha1", "md5"):
-        findings.append(("weak_signature", cert.signature_hash_algorithm.name))
+    try:
+        sig_hash = cert.signature_hash_algorithm
+    except UnsupportedAlgorithm:
+        # a found certificate can name any signature algorithm, including a
+        # mistyped or made-up OID: report it instead of failing the import
+        sig_hash = None
+        findings.append(("unknown_signature", f"signature algorithm {sig_oid} not recognized"))
+    if sig_hash is not None and sig_hash.name in ("sha1", "md5"):
+        findings.append(("weak_signature", sig_hash.name))
     lifetime = (cert.not_valid_after_utc - cert.not_valid_before_utc).days
     if is_public:
         limit = public_tls_max_days(policies, cert.not_valid_before_utc.date())
