@@ -357,10 +357,10 @@ class BreakGlassSecret(Base):
     id: Mapped[int] = mapped_column(Identity(), primary_key=True)
     name: Mapped[str] = mapped_column(String(120), unique=True)
     kind: Mapped[str] = mapped_column(String(32))  # see breakglass.KINDS
-    protects: Mapped[str] = mapped_column(String(255), default="")
+    protects: Mapped[str | None] = mapped_column(String(255), nullable=True)
     threshold: Mapped[int] = mapped_column(Integer, default=1)  # holders needed to unlock
     owner: Mapped[str | None] = mapped_column(String(120), nullable=True)
-    description: Mapped[str] = mapped_column(Text, default="")
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(TZDateTime, default=utcnow)
 
 
@@ -373,7 +373,7 @@ class Custodian(Base):
     holder: Mapped[str] = mapped_column(String(120))
     email: Mapped[str | None] = mapped_column(String(255), nullable=True)
     principal: Mapped[str | None] = mapped_column(String(120), nullable=True)  # their Certadillo login, if any
-    share_label: Mapped[str] = mapped_column(String(64), default="")
+    share_label: Mapped[str | None] = mapped_column(String(64), nullable=True)
     status: Mapped[str] = mapped_column(String(16), default="active")  # active | left
     left_at: Mapped[datetime | None] = mapped_column(TZDateTime, nullable=True)
     added_by: Mapped[str] = mapped_column(String(120))
@@ -389,7 +389,7 @@ class UnlockDrill(Base):
     held_at: Mapped[datetime] = mapped_column(TZDateTime, default=utcnow)
     participants: Mapped[list[str]] = mapped_column(PortableJSON, default=list)
     outcome: Mapped[str] = mapped_column(String(16))  # passed | failed
-    notes: Mapped[str] = mapped_column(Text, default="")
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
     recorded_by: Mapped[str] = mapped_column(String(120))
 
 
