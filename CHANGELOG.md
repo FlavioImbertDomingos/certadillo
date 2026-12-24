@@ -1,0 +1,44 @@
+# Changelog
+
+Versions follow semantic versioning. Before 1.0, a minor version (0.x.0) adds
+features and may change behaviour; a patch version (0.x.y) only fixes bugs.
+
+## 0.2.0 (December 2026)
+
+Upgrading: run the database migrations (0007 to 0009); they add columns and
+tables only.
+
+CA lifecycle
+- Root lead time and root rollover: a root's expiry alert starts three years
+  ahead; `certadillo ca root-rollover` (online) or the offline ceremony with
+  `offline-root cross-sign` and `ca import-root` creates a successor root
+  with a cross certificate and a reverse link. Roots made before this have
+  path length 1, so their successor waits on standby until
+  `ca root-activate`. (#62)
+- Break-glass custodians: a register of who holds each break-glass secret
+  (never the secret), leavers reported by the IdP or HR workflow or by a
+  deactivated login, quorum checks and a yearly emergency-unlock drill. (#63)
+
+AI assistant
+- An `assistant` role for AI agents: it reads what an auditor reads, and its
+  only writes are proposals, which become approval requests a person
+  decides. Every call is audited; a kill switch, a rate limit and proposal
+  caps keep it in bounds. The MCP server gets `propose_*` tools with
+  `--allow-proposals`. (#65)
+- Certificate data is untrusted input: tool results label who wrote each
+  field and flag text that reads like instructions; proposals are checked
+  against what Certadillo can verify, and a corpus of injected values gets
+  none through. (#67)
+
+Fixes
+- The audit chain reported itself broken on PostgreSQL servers not set to
+  UTC: timestamps returned in another time zone are now converted to UTC.
+  (#66)
+- Importing a certificate with an unknown signature algorithm OID answered
+  500; it is now an `unknown_signature` finding. (#67)
+- Oracle: break-glass text fields no longer store empty strings in NOT NULL
+  columns, and migration 0009 runs on Oracle. (#64, #66)
+
+## 0.1.0 (December 2026)
+
+First release.
