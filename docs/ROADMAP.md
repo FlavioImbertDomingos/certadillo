@@ -14,11 +14,11 @@ interface it plugs into so contributors can pick one up.
 | [Security hardening](#security-hardening-from-the-threat-model) | Done except a separate signing service | 9 of 10 |
 | [Phase 7: enterprise CLM features](#phase-7-enterprise-clm-features) | Core features, console, code signing and SSH key discovery done; IIS/NetScaler/Key Vault push, native signing clients, SSH key rotation and follow-ups open | 8 of 15 |
 | [CA lifecycle: intermediates that do not expire unnoticed](#ca-lifecycle-intermediates-that-do-not-expire-unnoticed) | Done | 7 of 7 |
-| [AI assistant: proposes, people approve](#ai-assistant-proposes-people-approve) | Read-only MCP server done; the assistant role, proposals and the rest open | 1 of 10 |
+| [AI assistant: proposes, people approve](#ai-assistant-proposes-people-approve) | Read-only MCP server, the assistant role and proposals done; the rest open | 3 of 10 |
 | [Phase 4: workload identity](#phase-4-workload-identity) | Not started | 0 of 3 |
 | [Phase 5: post-quantum](#phase-5-post-quantum) | ML-DSA issuance and the agility drill done; composite certificates and hybrid key exchange tracking open | 2 of 4 |
 | [Phase 6: production hardening](#phase-6-production-hardening) | Done | 8 of 8 |
-| Total | | 51 of 83 |
+| Total | | 53 of 83 |
 
 Below, every item is marked done (shipped and tested) or open (not built
 yet). GitHub shows them as ticked and empty checkboxes, the knowledge base as
@@ -341,21 +341,25 @@ policy, approving anything, or taking part in a key ceremony.
   (`POST /api/v1/policy/check`, new), and each request names its tool in the
   request log. Thirteen tools; tested against the live app and through the
   official MCP SDK. See [AI agents](guide/29-mcp.md).
-- [ ] **An `assistant` role and agent identity.** A principal role that can
-  read and propose, never approve, and cannot be named as operator or witness
-  in a ceremony. Its own API key or OIDC client, so it never acts as a person.
-  A daily proposal budget per key, the existing per-principal rate limits, and
-  a kill switch: revoking the key, or `CERTADILLO_ASSISTANT_DISABLED`, stops it
-  at once. Every tool call is audited with the client, model and prompt
-  version it reports. Interface: `ROLES` in `services.py`, `auth/`.
-- [ ] **Proposals through the approval queue.** Proposal tools that create
-  approval requests: assign an owner to a certificate, open a renewal
-  campaign, request a successor issuing CA (with the approve-ahead rollover in
-  the CA lifecycle section), change a folder setting. Each carries the evidence
-  the agent used, shown to the approver next to its reasoning, which is marked
-  as the agent's text. Proposals are batched and capped so approvers are not
-  trained to click yes. Interface: `ApprovalRequest`, the console approvals
-  view.
+- [x] **An `assistant` role and agent identity** (December 2026). A
+  principal role that reads what an auditor reads and whose only writes are
+  the dry-run policy check and proposals: anything else is refused before it
+  reaches a handler, so it never approves, signs or changes policy, and it
+  cannot be named as operator or witness in a ceremony. Its own API key (OIDC
+  clients for agents are still open), a 120/m rate limit, a daily proposal
+  budget and a cap on waiting proposals, and a kill switch: deactivating the
+  key, or `CERTADILLO_ASSISTANT_DISABLED`, stops it at once. Every call,
+  refused attempts included, is audited with the client, model and prompt
+  version it reports. Interface: `ROLES` in `services.py`, `api/deps.py`.
+- [x] **Proposals through the approval queue** (December 2026). `POST
+  /api/v1/proposals` and the MCP server's `propose_*` tools (with
+  `--allow-proposals`) create approval requests: assign an owner to an
+  unmanaged certificate, open a renewal campaign (never an immediate
+  revocation), request an issuing CA's standby successor (two approvers), change
+  a folder setting. Each carries the evidence the agent used and its
+  reasoning, which the console shows marked as the agent's own text. Checked
+  when proposed and again when approved; batches of at most five.
+  Interface: `proposals.py`, `ApprovalRequest`, the console approvals view.
 - [ ] **Certificate data is untrusted input.** Subjects, SANs, organization
   fields, discovered hostnames, CMDB records and ticket text are written by
   whoever made them. Tool results return them as structured fields with their

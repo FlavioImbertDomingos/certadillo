@@ -50,7 +50,8 @@ def init():
 
 @main.command()
 @click.argument("name")
-@click.option("--role", type=click.Choice(["admin", "approver", "operator", "auditor", "gateway", "agent"]),
+@click.option("--role", type=click.Choice(["admin", "approver", "operator", "auditor", "gateway", "agent",
+                                          "assistant"]),
               required=True)
 def principal(name, role):
     """Create a human principal and print its API key once."""
@@ -389,6 +390,12 @@ def ca_create_issuing(name, parent, years, alg, operator, witness, standby, succ
         raise click.ClickException("--standby needs --successor-of: the CA it will replace")
     rt = init_runtime()
     with rt.platform() as p:
+        from certadillo.services import assert_people
+
+        try:
+            assert_people(p.s, operator, witness)
+        except ValueError as exc:
+            raise click.ClickException(str(exc)) from None
         parent_ca = p.ca.get(parent)
         if parent_ca.signer_type == "offline":
             raise click.ClickException(f"{parent} is an offline root; use `certadillo ca offline-csr` and "
@@ -497,7 +504,7 @@ def ca_root_rollover(old_name, name, years, alg, operator, witness):
     with init_runtime().platform() as p:
         try:
             res = roll_online(p, old_name, name, years=years, alg=alg, operator=operator, witness=witness)
-        except (RootRolloverError, LookupError) as exc:
+        except (RootRolloverError, LookupError, ValueError) as exc:
             raise click.ClickException(str(exc)) from None
         p.commit()
     click.echo(json.dumps(res, indent=2))
@@ -906,8 +913,13 @@ def db_harden(app_role):
 @click.option("--api-key-file", envvar="CERTADILLO_API_KEY_FILE", type=click.Path(path_type=Path, exists=True, dir_okay=False))
 @click.option("--allow-role", "allow_roles", multiple=True,
               type=click.Choice(["auditor", "approver", "operator", "admin"]),
-              help="accept a key with this role too (default: auditor only)")
-def mcp(server, api_key, api_key_file, allow_roles):
+              help="accept a key with this role too (default: auditor or assistant)")
+@click.option("--allow-proposals", is_flag=True,
+              help="add the propose_* tools (needs an assistant key): each proposal becomes an approval request")
+@click.option("--model", envvar="CERTADILLO_MCP_MODEL", default="", help="the model, reported with every call")
+@click.option("--prompt-version", envvar="CERTADILLO_MCP_PROMPT_VERSION", default="",
+              help="your agent's prompt version, reported with every call")
+def mcp(server, api_key, api_key_file, allow_roles, allow_proposals, model, prompt_version):
     """Read-only MCP server for AI agents, over stdin and stdout.
 
     An MCP client starts this command; you do not run it by hand. It calls the
@@ -917,13 +929,15 @@ def mcp(server, api_key, api_key_file, allow_roles):
     from certadillo import mcp_server
 
     key = _resolve_key(api_key, api_key_file)
-    api = mcp_server.ReadOnlyAPI(_client(server, key))
-    allowed = tuple(dict.fromkeys(("auditor", *allow_roles)))
+    api = mcp_server.ReadOnlyAPI(_client(server, key), proposals=allow_proposals,
+                                 meta={"model": model, "prompt_version": prompt_version})
+    allowed = ("assistant",) if allow_proposals else tuple(dict.fromkeys((*mcp_server.DEFAULT_ROLES, *allow_roles)))
     try:
         me = mcp_server.check_role(api, allowed)
     except mcp_server.ToolError as exc:
         raise click.ClickException(str(exc)) from None
-    click.echo(f"certadillo mcp: read-only, as {me.get('name')} ({me.get('role')}) on {server}", err=True)
+    mode = "read and propose" if allow_proposals else "read-only"
+    click.echo(f"certadillo mcp: {mode}, as {me.get('name')} ({me.get('role')}) on {server}", err=True)
     mcp_server.serve(mcp_server.Server(api))
 
 

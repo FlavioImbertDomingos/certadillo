@@ -68,6 +68,65 @@ Results are capped (`limit`) so one question cannot flood the model's context.
 as issuance (profile, app scope, policy folder) but issues nothing, records
 nothing and does not count against the app's rate limit.
 
+## The assistant role and proposals
+
+An agent should have its own identity, not a person's key. Give it the
+`assistant` role:
+
+```bash
+certadillo principal claude-agent --role assistant   # prints the key once
+```
+
+An assistant key reads what an auditor reads. Its only writes are the
+dry-run policy check and `POST /api/v1/proposals`. Anything else is refused
+before it reaches a handler, and it can never approve, sign, revoke or change
+policy. It cannot be named as operator or witness in a key ceremony. Every
+call it makes, refused attempts included, is in the audit trail
+(`assistant.call`, `assistant.refused`) with the client, model and prompt
+version it reports in `X-Certadillo-Client`, `X-Certadillo-Model` and
+`X-Certadillo-Prompt-Version`.
+
+To let an agent propose changes, start the MCP server with an assistant key
+and `--allow-proposals`:
+
+```bash
+certadillo mcp --server https://pki.bank.internal --api-key-file ~/.config/certadillo/assistant.key \
+  --allow-proposals --model claude-opus-5-5 --prompt-version owner-finder-3
+```
+
+That adds four tools. Each one creates an ordinary approval request, and
+nothing changes until a person approves it:
+
+| Tool | Becomes | What the approver decides |
+| --- | --- | --- |
+| `propose_owner` | `assign_certificate` | an unmanaged certificate belongs to this app |
+| `propose_renewal_campaign` | `create_campaign` | open a renewal campaign (never an immediate revocation) |
+| `propose_ca_successor` | `create_ca` | an issuing CA's standby successor, now; two approvers, as with the approve-ahead rollover |
+| `propose_folder_setting` | `policy_change` | one setting of a policy folder |
+
+Each proposal must carry its evidence (what the agent looked at) and its
+reasoning. The console's approvals page shows both, with the reasoning
+labelled as the agent's own text, not checked by Certadillo, and marks the
+request as coming from an AI assistant. A proposal is checked when it is
+made (the certificate is unmanaged, the CA can roll over, the folder accepts
+the setting) and again when it is approved, so one that the world has
+overtaken is refused.
+
+So approvers are not trained to click yes:
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| batch size | 5 | proposals per `POST /api/v1/proposals` (all or nothing) |
+| `CERTADILLO_ASSISTANT_OPEN_PROPOSALS` | `10` | proposals an assistant may have waiting for a person |
+| `CERTADILLO_ASSISTANT_DAILY_PROPOSALS` | `20` | proposals an assistant may make in 24 hours |
+| rate limit | `120/m` | requests per assistant key (`CERTADILLO_RATE_LIMITS`) |
+
+To stop an agent at once, deactivate its key
+(`POST /api/v1/principals/NAME/deactivate`), or set
+`CERTADILLO_ASSISTANT_DISABLED=true` to refuse every assistant key on the
+server. People are unaffected. Pending proposals stay in the queue for a
+person to reject.
+
 ## Security design
 
 An agent is a model in a loop with tools. The questions are what it can reach,

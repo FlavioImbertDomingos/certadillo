@@ -294,6 +294,17 @@ class UnlockDrillIn(BaseModel):
     notes: str = Field("", max_length=4000)
 
 
+class ProposalItem(BaseModel):
+    kind: str
+    params: dict
+    reasoning: str = Field(min_length=1, max_length=4000)
+    evidence: list[dict] = Field(min_length=1, max_length=20)
+
+
+class ProposalsIn(BaseModel):
+    proposals: list[ProposalItem] = Field(min_length=1, max_length=5)
+
+
 class CAOwnerIn(BaseModel):
     owner: str = Field(min_length=1, max_length=120)
 
@@ -1313,6 +1324,21 @@ def create_app(settings: Settings | None = None, background: bool = True) -> Fas
         d = breakglass.record_drill(p.s, who.name, name, body.participants, body.outcome, body.notes)
         p.commit()
         return {"id": d.id, "secret": name, "outcome": d.outcome, "held_at": as_utc(d.held_at).isoformat()}
+
+    # ---------------------------------------------------------- AI assistant proposals
+    @app.post("/api/v1/proposals", status_code=201, tags=["assistant"])
+    def make_proposals(body: ProposalsIn, request: Request, p: Platform = Depends(platform),
+                       who: Actor = Depends(actor)):
+        """An assistant proposes; each proposal becomes an approval request that a person decides."""
+        from certadillo import proposals
+        from certadillo.api.deps import assistant_meta
+
+        who.require("assistant")
+        if who.role != "assistant":
+            raise Forbidden("proposals come from an assistant key; people use the normal endpoints")
+        out = proposals.propose(p, who, [i.model_dump() for i in body.proposals], assistant_meta(request))
+        p.commit()
+        return {"proposals": out, "note": "each is an approval request; a person decides it"}
 
     @app.put("/api/v1/cas/{name}/owner", tags=["ca"])
     def set_ca_owner(name: str, body: CAOwnerIn, p: Platform = Depends(platform), who: Actor = Depends(actor)):

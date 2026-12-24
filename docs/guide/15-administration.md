@@ -224,6 +224,9 @@ All settings are environment variables.
 | `CERTADILLO_VAULT_CACERT` | | CA bundle for Vault's TLS certificate |
 | `CERTADILLO_CA_ROLLOVER` | `approval` | how an issuing CA's successor is made: `approval` (two approvers), `ceremony` (a task for the owner) or `off`; see [CA rollover](#ca-rollover) |
 | `CERTADILLO_CA_ROLLOVER_MARGIN_DAYS` | `14` | the successor takes over this long before the old CA could no longer sign a full-length certificate |
+| `CERTADILLO_ASSISTANT_DISABLED` | | `true` refuses every AI assistant key at once (the kill switch); see [AI agents](29-mcp.md#the-assistant-role-and-proposals) |
+| `CERTADILLO_ASSISTANT_OPEN_PROPOSALS` | `10` | proposals an assistant may have waiting for a person |
+| `CERTADILLO_ASSISTANT_DAILY_PROPOSALS` | `20` | proposals an assistant may make in 24 hours |
 | `CERTADILLO_ROOT_EXPIRY_WARN_DAYS` | `1095` | a root's `CAExpiring` starts this many days ahead (other CAs: 365) |
 | `CERTADILLO_ROOT_EXPIRY_CRITICAL_DAYS` | `365` | and turns critical this many days ahead |
 | `CERTADILLO_SELF_DEPENDENCY_FILES` | | comma-separated certificate files Certadillo's own access depends on (Vault Agent login certificate, the proxy's TLS certificate); reported if they chain to a Certadillo CA. See [self-dependency](30-self-dependency.md) |

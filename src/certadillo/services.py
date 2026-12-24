@@ -32,7 +32,7 @@ from certadillo.db import (
 from certadillo.observability.metrics import ISSUANCE_TOTAL, POLICY_VIOLATIONS, REVOCATIONS
 from certadillo.policy.engine import PolicyEngine, PolicyError, grade_certificate
 
-ROLES = {"admin", "approver", "operator", "auditor", "app", "gateway", "agent"}
+ROLES = {"admin", "approver", "operator", "auditor", "app", "gateway", "agent", "assistant"}
 ENVIRONMENTS = {"dev", "test", "prod"}
 
 
@@ -42,6 +42,15 @@ class Forbidden(Exception):
 
 class NotFound(Exception):
     pass
+
+
+def assert_people(session, *names: str) -> None:
+    """Ceremony operators and witnesses are people: refuse a name that belongs
+    to an AI assistant's credential."""
+    wanted = {n.strip().lower() for n in names if n}
+    for p in session.query(Principal).filter_by(role="assistant"):
+        if p.name.strip().lower() in wanted:
+            raise ValueError(f"{p.name} is an AI assistant; a ceremony needs people as operator and witness")
 
 
 def hash_key(raw: str) -> str:
@@ -60,6 +69,11 @@ class Actor:
     via: str = ""  # "session" for a console single sign-on cookie (CSRF checks apply)
 
     def require(self, *roles: str) -> None:
+        # An AI assistant reads what an auditor reads and can only propose
+        # (POST /api/v1/proposals); it never approves, signs or changes policy.
+        # api/deps.py refuses its other writes before they reach a handler.
+        if self.role == "assistant" and ("auditor" in roles or "assistant" in roles):
+            return
         if self.role not in roles:
             raise Forbidden(f"role '{self.role}' cannot perform this action (needs one of {', '.join(roles)})")
 
@@ -520,6 +534,11 @@ class Platform:
             want = "pending_approval" if req.action == "onboard_prod_app" else "active"
             if app is None or app.status != want:
                 raise Forbidden(f"the app is no longer {want.replace('_', ' ')}; this request cannot be approved")
+        if req.action == "assign_certificate":
+            c = self.s.get(Certificate, p.get("certificate_id"))
+            if c is None or c.app_id is not None or self.s.get(App, p.get("app_id")) is None:
+                raise Forbidden("the certificate has been assigned since, or the app is gone; this request "
+                                "cannot be approved")
         requester = self.s.query(Principal).filter_by(name=req.requested_by).one_or_none()
         if requester is not None and not requester.active:
             raise Forbidden("the requester's credential has been deactivated; this request cannot be approved")
@@ -568,6 +587,18 @@ class Platform:
             record(self.s, req.decided_by, "ca.create", p["name"],
                    {"parent": p["parent"], "approval": req.id, "alg": alg, "standby": new.standby,
                     "successor_of": new.successor_of, "approved_by": p.get("approved_by")})
+        elif req.action == "assign_certificate":
+            c = self.s.get(Certificate, p["certificate_id"])
+            c.app_id = p["app_id"]
+            record(self.s, req.decided_by, "certificate.assign", c.serial_hex,
+                   {"app_id": p["app_id"], "approval": req.id, "proposed_by": req.requested_by})
+        elif req.action == "create_campaign":
+            from certadillo.enrollment import ari
+
+            camp = ari.create_campaign(self.s, req.decided_by, p["name"], p["reason"], p["criteria"],
+                                       p.get("renew_within_hours", 72), None, "superseded", False)
+            p["campaign_id"] = getattr(camp, "id", None) if not isinstance(camp, dict) else camp.get("id")
+            req.payload = p
         elif req.action == "add_est_trust_anchor":
             self._add_trust_anchor(req.requested_by, p)
         elif req.action == "policy_change":

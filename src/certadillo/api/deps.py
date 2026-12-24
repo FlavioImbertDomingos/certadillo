@@ -58,4 +58,37 @@ def actor(request: Request, p: Platform = Depends(platform)) -> Actor:
                                                                                  request.headers.get("origin")):
             raise HTTPException(403, "a console session needs the X-Certadillo-CSRF header and a same-origin request")
     check_request(p.settings, a.name, a.role)
+    if a.role == "assistant":
+        _assistant_gate(request, p, a)
     return a
+
+
+# The only writes an AI assistant may make: a dry-run policy check, and proposals
+# that become approval requests for a person to decide.
+ASSISTANT_POST_PATHS = ("/api/v1/policy/check", "/api/v1/proposals")
+
+
+def assistant_meta(request: Request) -> dict:
+    """What the assistant reports about itself, kept with everything it does."""
+    h = request.headers
+    return {k: (h.get(f"x-certadillo-{k.replace('_', '-')}") or "")[:120]
+            for k in ("client", "model", "prompt_version")}
+
+
+def _assistant_gate(request: Request, p: Platform, a: Actor) -> None:
+    from certadillo.audit.log import record
+
+    path = request.url.path
+    details = {"method": request.method, **assistant_meta(request)}
+    refusal = None
+    if p.settings.assistant_disabled:
+        refusal = "AI assistants are switched off on this server (CERTADILLO_ASSISTANT_DISABLED)"
+    elif request.method not in ("GET", "HEAD") and not (request.method == "POST" and path in ASSISTANT_POST_PATHS):
+        refusal = "an assistant key can read and propose (POST /api/v1/proposals), nothing else"
+    # every call, reads and refused attempts included, goes into the audit trail
+    # with what the agent says it is
+    record(p.s, a.name, "assistant.refused" if refusal else "assistant.call", path[:255],
+           {**details, **({"reason": refusal} if refusal else {})})
+    p.commit()
+    if refusal:
+        raise HTTPException(403, refusal)

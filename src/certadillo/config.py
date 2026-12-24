@@ -173,6 +173,14 @@ class Settings:
     root_expiry_warn_days: int = field(default_factory=lambda: int(_env("ROOT_EXPIRY_WARN_DAYS", "1095") or 1095))
     root_expiry_critical_days: int = field(
         default_factory=lambda: int(_env("ROOT_EXPIRY_CRITICAL_DAYS", "365") or 365))
+    # AI assistants (role "assistant"): a kill switch that refuses every
+    # assistant key at once, and caps on what they may put in front of approvers.
+    assistant_disabled: bool = field(
+        default_factory=lambda: (_env("ASSISTANT_DISABLED", "") or "").lower() in ("1", "true", "yes", "on"))
+    assistant_daily_proposals: int = field(
+        default_factory=lambda: int(_env("ASSISTANT_DAILY_PROPOSALS", "20") or 20))
+    assistant_open_proposals: int = field(
+        default_factory=lambda: int(_env("ASSISTANT_OPEN_PROPOSALS", "10") or 10))
     ca_rollover: str = field(default_factory=lambda: _env("CA_ROLLOVER", "approval") or "approval")
     # How long before the old CA could no longer sign a full-length certificate
     # the standby successor takes over.
