@@ -382,6 +382,90 @@ def ca_import_issuing(name, cert_file, root_file, root_name, operator, witness, 
     click.echo(json.dumps(res, indent=2))
 
 
+@ca.command("root-rollover")
+@click.option("--old", "old_name", default="root-ca", show_default=True, help="the root being replaced")
+@click.option("--name", required=True, help="the new root, e.g. root-ca-2")
+@click.option("--years", default=20, show_default=True, type=int)
+@click.option("--alg", type=click.Choice(["ec-p384", "rsa-4096", "ml-dsa-65", "ml-dsa-87"]),
+              help="key algorithm (default: the old root's)")
+@click.option("--operator", required=True, help="the person running the ceremony")
+@click.option("--witness", required=True, help="the second person present")
+def ca_root_rollover(old_name, name, years, alg, operator, witness):
+    """Key ceremony: create a new root next to an online one, cross-signed
+    both ways, and publish them. Issuing CA successors are made under the
+    new root from then on; chains carry the cross certificate while the old
+    root is valid, so nothing breaks for clients that only trust the old one.
+
+    Run it with a short-lived ceremony token, like `ca create-issuing`. For an
+    offline root, use `offline-root init --cn` and `offline-root cross-sign`
+    on the offline machine, then `ca import-root`."""
+    import re
+
+    from certadillo.ca.rootroll import RootRolloverError, roll_online
+    from certadillo.runtime import init_runtime
+
+    if operator.strip().lower() == witness.strip().lower():
+        raise click.ClickException("the witness must be a different person")
+    if not re.fullmatch(r"[a-z0-9-]+", name):
+        raise click.ClickException("CA names are lowercase letters, digits and hyphens")
+    with init_runtime().platform() as p:
+        try:
+            res = roll_online(p, old_name, name, years=years, alg=alg, operator=operator, witness=witness)
+        except (RootRolloverError, LookupError) as exc:
+            raise click.ClickException(str(exc)) from None
+        p.commit()
+    click.echo(json.dumps(res, indent=2))
+
+
+@ca.command("root-activate")
+@click.argument("old_name")
+def ca_root_activate(old_name):
+    """Start making issuing CAs under OLD_NAME's standby successor root.
+    Do this once trust stores and devices trust the new root."""
+    from certadillo.ca import rollover
+    from certadillo.runtime import init_runtime
+
+    with init_runtime().platform() as p:
+        try:
+            new = rollover.switch(p, old_name, actor="cli")
+        except (LookupError, ValueError) as exc:
+            raise click.ClickException(str(exc)) from None
+        if not new.is_root:
+            raise click.ClickException(f"{old_name} is not a root; use POST /api/v1/cas/{old_name}/switch")
+        p.commit()
+    click.echo(json.dumps({"activated": new.name, "replaces": old_name}))
+
+
+@ca.command("import-root")
+@click.option("--name", required=True, help="the new root, e.g. root-ca-2")
+@click.option("--cert", "cert_file", required=True, type=click.Path(exists=True, dir_okay=False, path_type=Path),
+              help="the new root's self-signed certificate")
+@click.option("--cross", "cross_file", required=True, type=click.Path(exists=True, dir_okay=False, path_type=Path),
+              help="the new root signed by the old one (`offline-root cross-sign` in the old root's directory)")
+@click.option("--link", "link_file", type=click.Path(exists=True, dir_okay=False, path_type=Path),
+              help="the old root signed by the new one (in the new root's directory)")
+@click.option("--successor-of", "successor_of", default="root-ca", show_default=True)
+@click.option("--operator", required=True)
+@click.option("--witness", required=True)
+def ca_import_root(name, cert_file, cross_file, link_file, successor_of, operator, witness):
+    """Offline root rollover, last step: check and publish the new offline
+    root and its link certificates. Compare the printed fingerprint with the
+    one recorded at the offline machine."""
+    from certadillo.ca.rootroll import RootRolloverError, import_root
+    from certadillo.runtime import init_runtime
+
+    if operator.strip().lower() == witness.strip().lower():
+        raise click.ClickException("the witness must be a different person")
+    with init_runtime().platform() as p:
+        try:
+            res = import_root(p, name, cert_file.read_text(), successor_of, cross_file.read_text(),
+                              link_file.read_text() if link_file else None, operator, witness)
+        except (RootRolloverError, LookupError, ValueError) as exc:
+            raise click.ClickException(str(exc)) from None
+        p.commit()
+    click.echo(json.dumps(res, indent=2))
+
+
 @ca.command("set-owner")
 @click.argument("name")
 @click.argument("owner")
@@ -454,13 +538,38 @@ _DIR = click.option("--dir", "directory", required=True, type=click.Path(file_ok
 @click.option("--years", default=20, show_default=True, type=int)
 @click.option("--alg", default="ec-p384", show_default=True,
               type=click.Choice(["ec-p384", "rsa-4096", "ml-dsa-65", "ml-dsa-87"]))
+@click.option("--cn", "common_name", help="the root's common name (default: ORG Root CA); a successor root "
+                                          "needs a different one, e.g. \"ORG Root CA 2\"")
+@click.option("--pathlen", default=1, show_default=True, type=int,
+              help="CA levels allowed below the root; use 2 for a successor root, so its cross and reverse link "
+                   "certificates validate everywhere")
 @_PW
-def offline_root_init(directory, org, years, alg, passphrase_file):
+def offline_root_init(directory, org, years, alg, common_name, pathlen, passphrase_file):
     """Create the root key (encrypted) and its self-signed certificate."""
     from certadillo.ca.offline import offline_init
 
-    res = _ceremony(lambda: offline_init(directory, org, _root_pw(passphrase_file, confirm=True), years, alg))
+    res = _ceremony(lambda: offline_init(directory, org, _root_pw(passphrase_file, confirm=True), years, alg,
+                                         common_name=common_name, path_length=pathlen))
     click.echo(json.dumps(res, indent=2))
+
+
+@offline_root.command("cross-sign")
+@_DIR
+@click.option("--cert", "cert_file", required=True, type=click.Path(exists=True, dir_okay=False, path_type=Path),
+              help="the other root's certificate")
+@click.option("--out", required=True, type=click.Path(dir_okay=False, path_type=Path))
+@_PW
+def offline_root_cross_sign(directory, cert_file, out, passphrase_file):
+    """Root rollover: sign the other root's name and key with this root.
+
+    In the old root's directory over the new root's certificate, this makes
+    the cross certificate; in the new root's directory over the old root's,
+    the reverse link. Publish both with `certadillo ca import-root`."""
+    from certadillo.ca.offline import offline_cross_sign
+
+    pem_out = _ceremony(lambda: offline_cross_sign(directory, cert_file.read_text(), _root_pw(passphrase_file)))
+    out.write_text(pem_out)
+    click.echo(json.dumps({"written": str(out)}))
 
 
 @offline_root.command("sign")

@@ -122,6 +122,21 @@ For a planned change, bring up the new issuing CA with steps 2 to 4 first and
 move certificates across with a [renewal campaign](19-renewal-campaigns.md)
 before revoking the old one.
 
+## Replacing the root
+
+Years before the root expires (the `CAExpiring` alert for a root starts three years ahead), create its successor on the offline machine with a different name and path length 2, sign the two link certificates, and publish them:
+
+```bash
+certadillo offline-root init --dir /media/root-ca-2 --org "Example Bank" --cn "Example Bank Root CA 2" --pathlen 2
+certadillo offline-root cross-sign --dir /media/root-ca --cert /media/root-ca-2/root.pem --out cross.pem
+certadillo offline-root cross-sign --dir /media/root-ca-2 --cert /media/root-ca/root.pem --out link.pem
+# on the server
+certadillo ca import-root --name root-ca-2 --cert root-2.pem --cross cross.pem --link link.pem \
+  --successor-of root-ca --operator alice --witness bob
+```
+
+Each cross-signature is logged in the root directory's `signed.jsonl`. See [root rollover](15-administration.md#root-rollover) for when issuing CAs move to the new root.
+
 ## Using other offline tooling
 
 The server only checks what it is given, so the offline side can be anything

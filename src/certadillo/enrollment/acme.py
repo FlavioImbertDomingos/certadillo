@@ -565,8 +565,8 @@ async def get_cert(cert_id: int, request: Request, p: Platform = Depends(platfor
         row = p.s.get(Certificate, cert_id)
         if row is None or row.app_id != acct.app_id:
             raise AcmeError("unauthorized", "certificate not found", 404)
-        chain = p.ca.chain(p.s.get(CertificateAuthority, row.ca_id)) if row.ca_id else []
-        pem = row.pem + "".join(c.public_bytes(serialization.Encoding.PEM).decode() for c in chain[:-1])
+        chain = p.ca.served_chain(p.s.get(CertificateAuthority, row.ca_id)) if row.ca_id else []
+        pem = row.pem + "".join(c.public_bytes(serialization.Encoding.PEM).decode() for c in chain)
         return _resp(p, request, pem, media="application/pem-certificate-chain")
     except AcmeError as e:
         return _problem(p, request, e)

@@ -71,8 +71,8 @@ class InventoryCollector:
         ca_exp = GaugeMetricFamily(
             "certadillo_ca_expiry_timestamp_seconds",
             "notAfter of each CA certificate; role is active, standby (a rollover successor not in use "
-            "yet) or replaced (its successor has taken over)",
-            labels=["ca", "role", "owner"],
+            "yet) or replaced (its successor has taken over); kind is root or intermediate",
+            labels=["ca", "role", "owner", "kind"],
         )
         upstream_ca_exp = GaugeMetricFamily(
             "certadillo_upstream_ca_expiry_timestamp_seconds",
@@ -137,7 +137,8 @@ class InventoryCollector:
 
                 cert = x509.load_pem_x509_certificate(ca.cert_pem.encode())
                 role = "standby" if ca.standby else "replaced" if ca.name in replaced else "active"
-                ca_exp.add_metric([ca.name, role, ca.owner or "unassigned"], cert.not_valid_after_utc.timestamp())
+                ca_exp.add_metric([ca.name, role, ca.owner or "unassigned", "root" if ca.is_root else "intermediate"],
+                                  cert.not_valid_after_utc.timestamp())
                 if ca.crl_last_generated:
                     crl_age.add_metric([ca.name], as_utc(ca.crl_last_generated).timestamp())
             open_alerts: dict[tuple[str, str], int] = {}

@@ -324,8 +324,8 @@ def issued_json(p: Platform, c: Certificate) -> dict:
     """Leaf plus intermediates (root excluded; clients get it out of band)."""
     out = cert_json(c, include_pem=True)
     if c.ca_id:
-        chain = p.ca.chain(p.s.get(CertificateAuthority, c.ca_id))
-        out["chain_pem"] = "".join(x.public_bytes(serialization.Encoding.PEM).decode() for x in chain[:-1])
+        chain = p.ca.served_chain(p.s.get(CertificateAuthority, c.ca_id))
+        out["chain_pem"] = "".join(x.public_bytes(serialization.Encoding.PEM).decode() for x in chain)
     else:
         out["chain_pem"] = c.chain_pem or ""  # from the upstream CA
     return out
@@ -1210,7 +1210,8 @@ def create_app(settings: Settings | None = None, background: bool = True) -> Fas
             c = x509.load_pem_x509_certificate(ca.cert_pem.encode())
             out.append({"name": ca.name, "subject": ca.subject, "root": ca.is_root, "signer": ca.signer_type,
                         "not_after": c.not_valid_after_utc.isoformat(), "crl_number": ca.crl_number,
-                        "owner": ca.owner, "standby": ca.standby, "successor_of": ca.successor_of})
+                        "owner": ca.owner, "standby": ca.standby, "successor_of": ca.successor_of,
+                        "cross_signed": bool(ca.cross_cert_pem), "reverse_link": bool(ca.link_cert_pem)})
         return out
 
     @app.get("/api/v1/cas/rollover", tags=["ca"])
@@ -1442,6 +1443,28 @@ def create_app(settings: Settings | None = None, background: bool = True) -> Fas
         return data
 
     # ---------------------------------------------------------- public PKI repository
+    def _link(p: Platform, name: str, which: str) -> x509.Certificate:
+        ca = p.ca.get(name)
+        pem_ = ca.cross_cert_pem if which == "cross" else ca.link_cert_pem
+        if not pem_:
+            raise LookupError(f"CA {name} has no {'cross' if which == 'cross' else 'reverse link'} certificate")
+        return x509.load_pem_x509_certificate(pem_.encode())
+
+    @app.get("/pki/ca/{name}/{which}.crt", tags=["pki"])
+    def ca_link_der(name: str, which: str, p: Platform = Depends(platform)):
+        """Root rollover link certificates: `cross` is this (new) root signed by
+        the root it replaces; `link` is this (old) root signed by its successor."""
+        if which not in ("cross", "link"):
+            raise LookupError("not found")
+        return Response(_link(p, name, which).public_bytes(serialization.Encoding.DER),
+                        media_type="application/pkix-cert")
+
+    @app.get("/pki/ca/{name}/{which}.pem", tags=["pki"], response_class=PlainTextResponse)
+    def ca_link_pem(name: str, which: str, p: Platform = Depends(platform)):
+        if which not in ("cross", "link"):
+            raise LookupError("not found")
+        return _link(p, name, which).public_bytes(serialization.Encoding.PEM).decode()
+
     @app.get("/pki/ca/{name}.crt", tags=["pki"])
     def ca_der(name: str, p: Platform = Depends(platform)):
         c = x509.load_pem_x509_certificate(p.ca.get(name).cert_pem.encode())

@@ -172,9 +172,10 @@ class CAService:
             ]
         )
 
-    def create_root(self, name: str = "root-ca", years: int = 20, alg: str = "ec-p384") -> CertificateAuthority:
+    def create_root(self, name: str = "root-ca", years: int = 20, alg: str = "ec-p384",
+                    common_name: str | None = None, path_length: int | None = 1) -> CertificateAuthority:
         signer = self.keystore.generate(name, alg)
-        subject = self._name(f"{self.settings.org_name} Root CA")
+        subject = self._name(common_name or f"{self.settings.org_name} Root CA")
         now = datetime.now(timezone.utc)
         pub = signer.public_key()
         b = (
@@ -185,7 +186,7 @@ class CAService:
             .serial_number(x509.random_serial_number())
             .not_valid_before(now - timedelta(minutes=5))
             .not_valid_after(now + timedelta(days=365 * years))
-            .add_extension(x509.BasicConstraints(ca=True, path_length=1), critical=True)
+            .add_extension(x509.BasicConstraints(ca=True, path_length=path_length), critical=True)
             .add_extension(_ca_key_usage(), critical=True)
             .add_extension(x509.SubjectKeyIdentifier.from_public_key(pub), critical=False)
         )
@@ -348,6 +349,22 @@ class CAService:
         ca.cmp_ra_key_ref = signer.key_ref
         self.s.flush()
         return cert, signer.private_key
+
+    def served_chain(self, ca: CertificateAuthority | None) -> list[x509.Certificate]:
+        """The CA certificates to send after a leaf: the intermediates, and
+        during a root rollover the new root's cross certificate, so clients
+        that still trust only the old root can validate. Roots themselves
+        are left out; clients get them out of band."""
+        if ca is None:
+            return []
+        from certadillo.ca.rootroll import transition_cert
+
+        full = self.chain(ca)
+        top = ca
+        while top is not None and top.parent_id:
+            top = self.s.get(CertificateAuthority, top.parent_id)
+        cross = transition_cert(self.s, top) if top is not None else None
+        return full[:-1] + ([cross] if cross is not None else [])
 
     def chain(self, ca: CertificateAuthority) -> list[x509.Certificate]:
         out = []

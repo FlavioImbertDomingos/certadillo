@@ -13,12 +13,12 @@ interface it plugs into so contributors can pick one up.
 | [Phase 3.5: zero-trust access](#phase-35-zero-trust-access) | Done (console SSO shipped in Phase 6) | 4 of 4 |
 | [Security hardening](#security-hardening-from-the-threat-model) | Done except a separate signing service | 9 of 10 |
 | [Phase 7: enterprise CLM features](#phase-7-enterprise-clm-features) | Core features, console, code signing and SSH key discovery done; IIS/NetScaler/Key Vault push, native signing clients, SSH key rotation and follow-ups open | 8 of 15 |
-| [CA lifecycle: intermediates that do not expire unnoticed](#ca-lifecycle-intermediates-that-do-not-expire-unnoticed) | Issuance guards, upstream CA expiry, approve-ahead rollover, alert owners and self-dependency checks done; root rollover and custodians open | 5 of 7 |
+| [CA lifecycle: intermediates that do not expire unnoticed](#ca-lifecycle-intermediates-that-do-not-expire-unnoticed) | Done except custodians and the emergency unlock | 6 of 7 |
 | [AI assistant: proposes, people approve](#ai-assistant-proposes-people-approve) | Read-only MCP server done; the assistant role, proposals and the rest open | 1 of 10 |
 | [Phase 4: workload identity](#phase-4-workload-identity) | Not started | 0 of 3 |
 | [Phase 5: post-quantum](#phase-5-post-quantum) | ML-DSA issuance and the agility drill done; composite certificates and hybrid key exchange tracking open | 2 of 4 |
 | [Phase 6: production hardening](#phase-6-production-hardening) | Done | 8 of 8 |
-| Total | | 49 of 83 |
+| Total | | 50 of 83 |
 
 Below, every item is marked done (shipped and tested) or open (not built
 yet). GitHub shows them as ticked and empty checkboxes, the knowledge base as
@@ -276,11 +276,18 @@ Certadillo does today and what closes the gap.
   `GET /api/v1/cas`) and per upstream issuer (`owner:` in policies.yaml).
   An on-track rollover lowers `CAExpiring` to info. Console display of the
   owner is still to do.
-- [ ] **Root lead time and root rollover.** A root embedded in apps, devices
-  and trust stores needs years of warning, not one: a separate threshold for
-  roots (default three years). Root rollover tooling: a new root
-  cross-signed by the old one (and the reverse link certificate), published
-  alongside it so clients move over gradually.
+- [x] **Root lead time and root rollover** (December 2026). A root's
+  `CAExpiring` starts three years ahead and turns critical in the last year
+  (`CERTADILLO_ROOT_EXPIRY_WARN_DAYS`, `_CRITICAL_DAYS`; Prometheus
+  `RootCAExpiring*` rules on `kind="root"`). `certadillo ca root-rollover`
+  (online) or `offline-root init --cn --pathlen 2`, `offline-root cross-sign`
+  and `ca import-root` (offline) create a successor root with the cross
+  certificate and the reverse link, published under `/pki/ca/`. Issuing CA
+  successors are then made under the new root and served chains carry the
+  cross certificate; when the old root's path length rules the cross path out
+  (roots made before this, path length 1), the new root waits on standby
+  until `ca root-activate`. Checked with OpenSSL both ways.
+  Interface: `ca/rootroll.py`.
 - [ ] **Custodians and the emergency unlock.** A register of who holds each
   break-glass secret (HSM PINs and partitions, the offline-root passphrase,
   Vault or OpenBao unseal or recovery shares), an alert when a holder leaves

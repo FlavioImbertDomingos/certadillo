@@ -250,7 +250,7 @@ def _key_pw(passphrase: str) -> bytes:
 
 
 def offline_init(directory: Path, org: str, passphrase: str, years: int = 20, alg: str = "ec-p384",
-                 country: str = "US") -> dict:
+                 country: str = "US", common_name: str | None = None, path_length: int | None = 1) -> dict:
     from cryptography.hazmat.primitives.asymmetric import ec, rsa
     from cryptography.x509.oid import NameOID
 
@@ -275,12 +275,12 @@ def offline_init(directory: Path, org: str, passphrase: str, years: int = 20, al
     subject = x509.Name([x509.NameAttribute(NameOID.COUNTRY_NAME, country),
                          x509.NameAttribute(NameOID.ORGANIZATION_NAME, org),
                          x509.NameAttribute(NameOID.ORGANIZATIONAL_UNIT_NAME, "Digital Certificate Services"),
-                         x509.NameAttribute(NameOID.COMMON_NAME, f"{org} Root CA")])
+                         x509.NameAttribute(NameOID.COMMON_NAME, common_name or f"{org} Root CA")])
     now = datetime.now(timezone.utc)
     cert = (x509.CertificateBuilder().subject_name(subject).issuer_name(subject).public_key(key.public_key())
             .serial_number(x509.random_serial_number())
             .not_valid_before(now - timedelta(minutes=5)).not_valid_after(now + timedelta(days=365 * years))
-            .add_extension(x509.BasicConstraints(ca=True, path_length=1), critical=True)
+            .add_extension(x509.BasicConstraints(ca=True, path_length=path_length), critical=True)
             .add_extension(_ku(), critical=True)
             .add_extension(x509.SubjectKeyIdentifier.from_public_key(key.public_key()), critical=False)
             .sign(key, hash_for(key)))
@@ -322,6 +322,27 @@ def offline_sign(directory: Path, csr_pem: str, passphrase: str, years: int = 5,
     _log(directory / "signed.jsonl", {"event": "sign", "serial": format(cert.serial_number, "x"),
                                       "sha256": _fp(cert), "subject": cert.subject.rfc4514_string(),
                                       "not_after": not_after.isoformat()})
+    return cert.public_bytes(serialization.Encoding.PEM).decode()
+
+
+def offline_cross_sign(directory: Path, subject_pem: str, passphrase: str) -> str:
+    """Root rollover on the offline machine: sign the other root's name and
+    key with this root's key. Run it in the old root's directory over the new
+    root's certificate (the cross certificate), and in the new root's
+    directory over the old root's certificate (the reverse link)."""
+    from certadillo.ca.rootroll import RootRolloverError, link_builder
+
+    directory = Path(directory)
+    key, root = _load_root(directory, passphrase)
+    subject = x509.load_pem_x509_certificate(subject_pem.encode())
+    if subject.issuer != subject.subject:
+        raise CeremonyError("cross-sign a root certificate (self-signed), not an issuing CA")
+    try:
+        cert = link_builder(root, subject).sign(key, hash_for(key))
+    except RootRolloverError as exc:
+        raise CeremonyError(str(exc)) from None
+    _log(directory / "signed.jsonl", {"event": "cross-sign", "serial": format(cert.serial_number, "x"),
+                                      "sha256": _fp(cert), "subject": cert.subject.rfc4514_string()})
     return cert.public_bytes(serialization.Encoding.PEM).decode()
 
 

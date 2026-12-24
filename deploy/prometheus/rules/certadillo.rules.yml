@@ -38,17 +38,31 @@ groups:
   - name: certadillo-pki-service
     rules:
       - alert: CAExpiringCritical
-        expr: certadillo_ca_expiry_timestamp_seconds{role="active"} - time() < 180 * 86400
+        expr: certadillo_ca_expiry_timestamp_seconds{role="active",kind="intermediate"} - time() < 180 * 86400
         labels: {severity: critical}
         annotations:
           summary: "CA {{ $labels.ca }} expires within 180 days (owner: {{ $labels.owner }}); check `certadillo ca rollover` for whether its successor is ready"
           runbook_url: https://github.com/FlavioImbertDomingos/certadillo/blob/main/docs/RUNBOOK.md#caexpiring
 
       - alert: CAExpiringWithinYear
-        expr: (certadillo_ca_expiry_timestamp_seconds{role="active"} - time() < 365 * 86400) and (certadillo_ca_expiry_timestamp_seconds{role="active"} - time() >= 180 * 86400)
+        expr: (certadillo_ca_expiry_timestamp_seconds{role="active",kind="intermediate"} - time() < 365 * 86400) and (certadillo_ca_expiry_timestamp_seconds{role="active",kind="intermediate"} - time() >= 180 * 86400)
         labels: {severity: warning}
         annotations:
           summary: "CA {{ $labels.ca }} expires within a year (owner: {{ $labels.owner }}); check `certadillo ca rollover`"
+          runbook_url: https://github.com/FlavioImbertDomingos/certadillo/blob/main/docs/RUNBOOK.md#caexpiring
+
+      - alert: RootCAExpiringCritical
+        expr: certadillo_ca_expiry_timestamp_seconds{kind="root"} - time() < 365 * 86400
+        labels: {severity: critical}
+        annotations:
+          summary: "Root CA {{ $labels.ca }} expires within a year (owner: {{ $labels.owner }}); relying parties that have not added its successor will stop trusting everything under it"
+          runbook_url: https://github.com/FlavioImbertDomingos/certadillo/blob/main/docs/RUNBOOK.md#caexpiring
+
+      - alert: RootCAExpiringWithinThreeYears
+        expr: (certadillo_ca_expiry_timestamp_seconds{kind="root"} - time() < 1095 * 86400) and (certadillo_ca_expiry_timestamp_seconds{kind="root"} - time() >= 365 * 86400)
+        labels: {severity: warning}
+        annotations:
+          summary: "Root CA {{ $labels.ca }} expires within three years (owner: {{ $labels.owner }}); start the root rollover so trust stores have time to add the new root"
           runbook_url: https://github.com/FlavioImbertDomingos/certadillo/blob/main/docs/RUNBOOK.md#caexpiring
 
       - alert: IssuanceTruncated

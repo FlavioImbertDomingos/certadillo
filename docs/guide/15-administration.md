@@ -90,6 +90,46 @@ An issuing CA under an offline root always uses the ceremony: `ca offline-csr`, 
 
 A policy folder pinned to the old CA (`issuing_ca`) does not follow the switch; `IssuanceTruncated` names the folder in time to repoint it.
 
+### Root rollover
+
+A root lives in trust stores, apps and devices Certadillo does not control, so it gets its own lead time: `CAExpiring` for a root starts three years ahead (`CERTADILLO_ROOT_EXPIRY_WARN_DAYS`, default 1095) and turns critical in the last year (`CERTADILLO_ROOT_EXPIRY_CRITICAL_DAYS`, default 365). A person always acts on it.
+
+The new root is published next to the old one with two link certificates:
+
+| Certificate | Signed by | Published at | For |
+| --- | --- | --- | --- |
+| the new root | itself | `/pki/ca/NEW.crt` | trust stores, to add |
+| cross certificate | the old root | `/pki/ca/NEW/cross.crt` | clients that only trust the old root, to validate certificates under the new one |
+| reverse link | the new root | `/pki/ca/OLD/link.crt` | clients that already moved to the new root, to validate certificates still under the old one |
+
+An online root (key in the keystore or Vault), in a key ceremony with a ceremony token:
+
+```bash
+certadillo ca root-rollover --old root-ca --name root-ca-2 --operator alice --witness bob
+```
+
+The new root has its own name ("Example Bank Root CA 2") and path length 2. Then:
+
+- If the old root allows two CA levels below it, the new root is used at once: issuing CA successors are made under it, and the chains Certadillo hands out (REST, ACME, push provisioning) carry the cross certificate while the old root is valid, so clients of either root validate them.
+- If the old root allows only one (every root Certadillo made before root rollover existed, with path length 1), a strict validator such as OpenSSL rejects the cross path, which needs two levels. The new root then starts on standby: issuing CAs stay under the old root while trust stores add the new one. Once they have it, activate it with `certadillo ca root-activate root-ca` (or `POST /api/v1/cas/root-ca/switch`), and the next issuing CA successors are made under the new root. The reverse link works either way.
+
+An offline root never comes to the server. On the offline machine:
+
+```bash
+certadillo offline-root init --dir /media/root-ca-2 --org "Example Bank" --cn "Example Bank Root CA 2" --pathlen 2
+certadillo offline-root cross-sign --dir /media/root-ca --cert /media/root-ca-2/root.pem --out cross.pem
+certadillo offline-root cross-sign --dir /media/root-ca-2 --cert /media/root-ca/root.pem --out link.pem
+```
+
+then on the server, compare the printed fingerprint with the one recorded offline:
+
+```bash
+certadillo ca import-root --name root-ca-2 --cert root-2.pem --cross cross.pem --link link.pem \
+  --successor-of root-ca --operator alice --witness bob
+```
+
+Issuing CAs under an offline root are always made in the ceremony (`ca offline-csr`, `offline-root sign`, `ca import-issuing --standby --successor-of OLD`), now signed by the new root's directory.
+
 ### Who acts
 
 Every CA expiry alert (`CAExpiring`, `IssuanceTruncated`, `NoValidIssuingCA`, `PinnedIssuingCAUnusable`, `UpstreamCAExpiring` and the two rollover alerts) carries `action` (`automatic` or `person`) and `owner` labels, and says the same in its text. A CA's owner is set with `certadillo ca set-owner` or `PUT /api/v1/cas/{name}/owner`; an upstream issuer's with `owner:` on the issuer in policies.yaml. A CA with nobody named shows `owner: unassigned`, so an alert cannot be closed on the assumption that someone else has it.
@@ -184,6 +224,8 @@ All settings are environment variables.
 | `CERTADILLO_VAULT_CACERT` | | CA bundle for Vault's TLS certificate |
 | `CERTADILLO_CA_ROLLOVER` | `approval` | how an issuing CA's successor is made: `approval` (two approvers), `ceremony` (a task for the owner) or `off`; see [CA rollover](#ca-rollover) |
 | `CERTADILLO_CA_ROLLOVER_MARGIN_DAYS` | `14` | the successor takes over this long before the old CA could no longer sign a full-length certificate |
+| `CERTADILLO_ROOT_EXPIRY_WARN_DAYS` | `1095` | a root's `CAExpiring` starts this many days ahead (other CAs: 365) |
+| `CERTADILLO_ROOT_EXPIRY_CRITICAL_DAYS` | `365` | and turns critical this many days ahead |
 | `CERTADILLO_SELF_DEPENDENCY_FILES` | | comma-separated certificate files Certadillo's own access depends on (Vault Agent login certificate, the proxy's TLS certificate); reported if they chain to a Certadillo CA. See [self-dependency](30-self-dependency.md) |
 | `CERTADILLO_VAULT_SIGNER_MOUNT` / `_KEY_PREFIX` | `transit` / `certadillo-` | where CA keys live in Vault; key name is prefix + CA name |
 | `CERTADILLO_VAULT_TRANSIT_MOUNT` / `_KEY` | `transit` / `certadillo-fields` | the Transit key used for field encryption |
