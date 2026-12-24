@@ -58,10 +58,12 @@ def utcnow() -> datetime:
 
 
 def as_utc(dt: datetime | None) -> datetime | None:
-    """SQLite drops tzinfo on read; normalise everything to aware UTC."""
+    """Normalise to aware UTC. SQLite drops tzinfo on read; PostgreSQL returns
+    timestamps in the server's or session's time zone, which must not change
+    anything that is hashed or compared (the audit chain hashes the ISO text)."""
     if dt is None:
         return None
-    return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(timezone.utc) if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
 
 
 class Base(DeclarativeBase):
