@@ -155,6 +155,32 @@ curl -s -H "X-API-Key: $OPERATOR_KEY" -H "Content-Type: application/json" \
   -X POST $S/api/v1/certificates/42/assign -d '{"app_id": 3}'
 ```
 
+### Finding the owner
+
+For an unmanaged certificate, Certadillo can gather the evidence for who it
+probably belongs to and rank the onboarded apps it points to:
+
+| Evidence | What it means |
+| --- | --- |
+| approved domain | one of the certificate's names is in the app's onboarding domains |
+| related certificate | the app's own certificates share a name or the parent domain (certificates found through CT included) |
+| same host | the app's certificates were found on the same host |
+| DNS (`--dns`, `dns=true`) | the names resolve to the same addresses as the app's certificates |
+| CMDB (`--cmdb`, `cmdb=true`) | the ServiceNow configuration item for the name has a support group that is the app's Certadillo team (needs `CERTADILLO_SNOW_URL`) |
+
+```bash
+certadillo find-owners --dns              # each unmanaged certificate, its most likely owner and why
+curl -s "${A[@]}" "$S/api/v1/certificates/42/owner-candidates?dns=true&cmdb=true"
+```
+
+Only an app whose approved domains cover one of the names is a candidate;
+apps with only other evidence are listed as leads. Public certificates for
+the same names in Certificate Transparency are shown as context. Nothing is
+changed: assign the owner as above, or let an AI assistant propose it with
+the evidence (`find_owner`, then `propose_owner`, in [AI agents](29-mcp.md)),
+and a person approves. A source that fails (the CMDB down, no DNS answer) is
+reported in `sources` and the rest still counts.
+
 ## Reports
 
 | Report | Endpoint |

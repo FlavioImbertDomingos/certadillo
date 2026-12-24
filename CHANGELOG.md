@@ -3,6 +3,13 @@
 Versions follow semantic versioning. Before 1.0, a minor version (0.x.0) adds
 features and may change behaviour; a patch version (0.x.y) only fixes bugs.
 
+## Unreleased
+
+- Owner finder: for an unmanaged certificate, evidence from approved
+  domains, related certificates, the scan host, DNS and the ServiceNow CMDB
+  ranks the apps it probably belongs to (`certadillo find-owners`,
+  `GET /api/v1/certificates/{id}/owner-candidates`, MCP `find_owner`).
+
 ## 0.2.0 (December 2026)
 
 Upgrading: run the database migrations (0007 to 0009); they add columns and
