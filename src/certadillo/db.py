@@ -348,6 +348,51 @@ class RenewalAdvice(Base):
     revoked_by_campaign: Mapped[bool] = mapped_column(Boolean, default=False)
 
 
+class BreakGlassSecret(Base):
+    """A secret kept for emergencies and split between people: an HSM PIN or
+    partition, the offline-root passphrase, Vault or OpenBao unseal or
+    recovery shares. Certadillo records who holds it, never the secret."""
+
+    __tablename__ = "break_glass_secrets"
+    id: Mapped[int] = mapped_column(Identity(), primary_key=True)
+    name: Mapped[str] = mapped_column(String(120), unique=True)
+    kind: Mapped[str] = mapped_column(String(32))  # see breakglass.KINDS
+    protects: Mapped[str] = mapped_column(String(255), default="")
+    threshold: Mapped[int] = mapped_column(Integer, default=1)  # holders needed to unlock
+    owner: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    description: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(TZDateTime, default=utcnow)
+
+
+class Custodian(Base):
+    """One person holding a share (or a copy) of a break-glass secret."""
+
+    __tablename__ = "custodians"
+    id: Mapped[int] = mapped_column(Identity(), primary_key=True)
+    secret_id: Mapped[int] = mapped_column(ForeignKey("break_glass_secrets.id"), index=True)
+    holder: Mapped[str] = mapped_column(String(120))
+    email: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    principal: Mapped[str | None] = mapped_column(String(120), nullable=True)  # their Certadillo login, if any
+    share_label: Mapped[str] = mapped_column(String(64), default="")
+    status: Mapped[str] = mapped_column(String(16), default="active")  # active | left
+    left_at: Mapped[datetime | None] = mapped_column(TZDateTime, nullable=True)
+    added_by: Mapped[str] = mapped_column(String(120))
+    added_at: Mapped[datetime] = mapped_column(TZDateTime, default=utcnow)
+
+
+class UnlockDrill(Base):
+    """An emergency-unlock drill: the holders met and proved they can unlock."""
+
+    __tablename__ = "unlock_drills"
+    id: Mapped[int] = mapped_column(Identity(), primary_key=True)
+    secret_id: Mapped[int] = mapped_column(ForeignKey("break_glass_secrets.id"), index=True)
+    held_at: Mapped[datetime] = mapped_column(TZDateTime, default=utcnow)
+    participants: Mapped[list[str]] = mapped_column(PortableJSON, default=list)
+    outcome: Mapped[str] = mapped_column(String(16))  # passed | failed
+    notes: Mapped[str] = mapped_column(Text, default="")
+    recorded_by: Mapped[str] = mapped_column(String(120))
+
+
 class AgilityDrill(Base):
     """A crypto-agility drill: move a set of certificates to a new issuing CA
     (for example an ML-DSA one) and measure how long the estate takes to get
