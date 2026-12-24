@@ -106,6 +106,22 @@ Certadillo's own access chains to one of its own CAs: a CA bundle it trusts for 
 2. Replace that credential or certificate with one from a CA outside Certadillo (or from a separate root Certadillo does not issue under). For Vault Agent, prefer AppRole or a cloud identity to the `cert` auth method.
 3. If it cannot be replaced, set up a break-glass path that does not use it, name the CA's owner (`certadillo ca set-owner`), and check its rollover is on track (`certadillo ca rollover`).
 
+## CustodianLeft
+
+Someone who holds a break-glass secret (an HSM PIN or partition, the offline-root passphrase, Vault or OpenBao unseal or recovery shares) has left: the IdP or HR leaver workflow reported them through `POST /api/v1/custodians/leavers`, or their Certadillo login was deactivated. They may still know or hold their share. See [break-glass custodians](guide/31-break-glass.md).
+
+1. Re-split the secret this week without them: a new PIN or PED key set, a new passphrase, a rekey of the Vault or OpenBao shares (`bao operator rekey`, or `-target=recovery`).
+2. Register the new holders (`certadillo break-glass add-custodian`).
+3. Take the leaver off the register (`certadillo break-glass remove-custodian NAME ID`); the alert clears.
+
+## BreakGlassQuorumAtRisk
+
+The holders who can still be called are too few: critical when fewer than the threshold (the secret cannot be unlocked by them), warning when exactly the threshold (no spare). Add holders and re-split now; for a critical one, also check whether a recovery path that does not need this secret exists, and whether it still works.
+
+## EmergencyUnlockDrillDue
+
+No passed emergency-unlock drill for a year (or none in the month after the secret was registered). Book a drill with at least the threshold of current holders, unlock for real against a test target, and record it with `certadillo break-glass drill NAME --participant ... --outcome passed`. Record a failed drill too, with what went wrong, and fix it before trying again.
+
 ## AuditChainBroken
 
 `/api/v1/audit/verify` reports a hash mismatch: a row in `audit_events` was modified or deleted outside the application. Treat it as a security incident.

@@ -169,6 +169,7 @@ def evaluate(session, settings, policies: dict) -> list[Alert]:
     out.extend(_chain_ca_alerts(session, now, apps, teams, policies))
     out.extend(_integrity_alerts(session, settings, now))
     out.extend(_self_dependency_alerts(session, settings, now))
+    out.extend(_break_glass_alerts(session, now))
     out.extend(_ca_key_alerts(session, settings, policies))
 
     for camp in session.query(RenewalCampaign).filter_by(status="active").all():
@@ -411,6 +412,40 @@ def _is_ca(pem: str) -> bool:
         return cert.extensions.get_extension_for_class(x509.BasicConstraints).value.ca
     except (x509.ExtensionNotFound, ValueError):
         return False
+
+
+def _break_glass_alerts(session, now) -> list[Alert]:
+    """Break-glass secrets whose holders have left, whose quorum can no
+    longer be met, or that have not been drilled for a year."""
+    from certadillo import breakglass
+
+    out = []
+    for st in breakglass.states(session):
+        s = st.secret
+        lab = {"secret": s.name, "kind": s.kind, "action": "person", "owner": s.owner or "unassigned"}
+        quorum = f"{st.usable} usable holder(s) for a quorum of {s.threshold}"
+        for c in st.gone:
+            why = "has left" if c.status == "left" else f"lost their login ({c.principal} was deactivated)"
+            out.append(Alert(_fp("custodianleft", s.name, c.id), "CustodianLeft", "critical",
+                             f"{c.holder}, who holds {s.name}" + (f" share {c.share_label}" if c.share_label else "")
+                             + f" ({s.protects or s.kind}), {why}: re-split it this week and remove them from the "
+                             f"register; {quorum} remain (owner: {lab['owner']})",
+                             {**lab, "holder": c.holder}, runbook=RUNBOOK + "custodianleft"))
+        if st.usable <= s.threshold:
+            sev = "critical" if st.usable < s.threshold else "warning"
+            what = ("cannot be unlocked by the remaining holders" if st.usable < s.threshold
+                    else "has no spare holder: one more absence and it cannot be unlocked")
+            out.append(Alert(_fp("bgquorum", s.name), "BreakGlassQuorumAtRisk", sev,
+                             f"break-glass secret {s.name} ({s.protects or s.kind}) {what}; {quorum} "
+                             f"(owner: {lab['owner']})", lab, runbook=RUNBOOK + "breakglassquorumatrisk"))
+        if breakglass.drill_due(st, now):
+            when = (f"the last passed drill was on {st.last_passed:%Y-%m-%d}" if st.last_passed
+                    else "it has never been drilled")
+            out.append(Alert(_fp("bgdrill", s.name), "EmergencyUnlockDrillDue", "warning",
+                             f"break-glass secret {s.name}: {when}; hold an emergency-unlock drill with "
+                             f"{s.threshold} current holders and record it (owner: {lab['owner']})",
+                             lab, runbook=RUNBOOK + "emergencyunlockdrilldue"))
+    return out
 
 
 def _self_dependency_alerts(session, settings, now) -> list[Alert]:

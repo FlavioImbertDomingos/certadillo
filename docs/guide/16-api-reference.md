@@ -66,6 +66,12 @@ Authenticate with `X-API-Key: <key>` or `Authorization: Bearer <key>`. Errors ar
 | `POST` | `/api/v1/cas/{name}/switch` | admin | switch to the standby successor of the CA now; for a root, activate its successor root |
 | `GET` | `/pki/ca/{name}/cross.crt`, `.pem` | public | a successor root signed by the root it replaces |
 | `GET` | `/pki/ca/{name}/link.crt`, `.pem` | public | a replaced root signed by its successor |
+| `GET` | `/api/v1/break-glass` | admin, approver, auditor | break-glass secrets: holders, quorum, last drill (never the secrets) |
+| `POST` | `/api/v1/break-glass` | admin | register a break-glass secret |
+| `POST` | `/api/v1/break-glass/{name}/custodians` | admin | add a holder |
+| `DELETE` | `/api/v1/break-glass/{name}/custodians/{id}` | admin | remove a holder after a re-split |
+| `POST` | `/api/v1/custodians/leavers` | admin | for the IdP or HR leaver workflow: mark people who left |
+| `POST` | `/api/v1/break-glass/{name}/drills` | admin, approver | record an emergency-unlock drill |
 | `GET` | `/api/v1/cas/keys` | admin, operator, auditor | where each CA key lives and whether it is reachable and intact (live check for Vault keys) |
 | `GET` | `/api/v1/alerts` | admin, operator, approver, auditor | open alerts (`include_resolved`) |
 | `GET` | `/api/v1/leaders` | admin, operator, auditor | which replica holds each background task's lease |

@@ -25,6 +25,9 @@ curl -s -H "X-API-Key: $OPERATOR_KEY" $S/api/v1/alerts
 | `PinnedIssuingCAUnusable` | critical | a policy folder is pinned to an issuing CA that has expired or is not valid yet |
 | `UpstreamCAExpiring` | warning / critical | a CA certificate Certadillo does not hold (in an upstream issuer's chain, or found by discovery or import) has under 365 / 180 days |
 | `SelfDependency` | warning / critical | Certadillo's own access (Vault's TLS, a login or client certificate, a peer it relies on) chains to one of its own CAs; critical within 90 days of that CA's expiry |
+| `CustodianLeft` | critical | a holder of a break-glass secret left (reported by the IdP or HR workflow) or their login was deactivated; re-split it |
+| `BreakGlassQuorumAtRisk` | warning / critical | a break-glass secret has exactly / fewer than the holders its threshold needs |
+| `EmergencyUnlockDrillDue` | warning | no passed emergency-unlock drill for a year |
 | `CRLStale` | critical | an issuing CA's CRL was not re-signed for twice the CRL interval |
 | `AuditChainBroken` | critical | the audit hash chain fails verification |
 | `ApprovalPending` | warning | an approval has waited over 24 hours |

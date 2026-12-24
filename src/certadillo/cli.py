@@ -208,6 +208,92 @@ def integrity_reseal():
     click.echo(json.dumps(res))
 
 
+@main.group("break-glass")
+def break_glass():
+    """Who holds each break-glass secret, and the emergency-unlock drill.
+    Certadillo records the holders, never the secrets."""
+
+
+def _bg(fn):
+    from certadillo.breakglass import BreakGlassError
+    from certadillo.runtime import init_runtime
+
+    with init_runtime().platform() as p:
+        try:
+            out = fn(p)
+        except (BreakGlassError, LookupError) as exc:
+            raise click.ClickException(str(exc)) from None
+        p.commit()
+    click.echo(json.dumps(out, indent=2, default=str))
+
+
+@break_glass.command("list")
+def bg_list():
+    """Each secret, its holders, the quorum and the last drill."""
+    from certadillo import breakglass
+
+    _bg(lambda p: [st.as_dict() for st in breakglass.states(p.s)])
+
+
+@break_glass.command("add")
+@click.argument("name")
+@click.option("--kind", required=True, type=click.Choice(["hsm_pin", "hsm_partition", "offline_root_passphrase",
+                                                          "unseal_shares", "recovery_shares", "other"]))
+@click.option("--threshold", default=1, show_default=True, type=int, help="holders needed to unlock")
+@click.option("--protects", default="", help="what it unlocks, e.g. root-ca, openbao-prod")
+@click.option("--owner", help="who keeps the register up to date")
+def bg_add(name, kind, threshold, protects, owner):
+    """Register a break-glass secret (never the secret itself)."""
+    from certadillo import breakglass
+
+    _bg(lambda p: breakglass.state(p.s, breakglass.add_secret(p.s, "cli", name, kind, threshold, protects,
+                                                               owner)).as_dict())
+
+
+@break_glass.command("add-custodian")
+@click.argument("name")
+@click.argument("holder")
+@click.option("--email")
+@click.option("--principal", help="their Certadillo login, so deactivating it flags the share")
+@click.option("--share", "share_label", default="", help="which share or card they hold, e.g. 2/5")
+def bg_add_custodian(name, holder, email, principal, share_label):
+    from certadillo import breakglass
+
+    _bg(lambda p: {"id": breakglass.add_custodian(p.s, "cli", name, holder, email, principal, share_label).id})
+
+
+@break_glass.command("remove-custodian")
+@click.argument("name")
+@click.argument("custodian_id", type=int)
+@click.option("--reason", default="")
+def bg_remove_custodian(name, custodian_id, reason):
+    """Take a holder off the register once the secret is re-split without them."""
+    from certadillo import breakglass
+
+    _bg(lambda p: breakglass.remove_custodian(p.s, "cli", name, custodian_id, reason) or {"removed": custodian_id})
+
+
+@break_glass.command("leaver")
+@click.argument("holders", nargs=-1, required=True)
+def bg_leaver(holders):
+    """Mark people who left (name, email or login); prints the shares they held."""
+    from certadillo import breakglass
+
+    _bg(lambda p: breakglass.mark_leavers(p.s, "cli", list(holders)))
+
+
+@break_glass.command("drill")
+@click.argument("name")
+@click.option("--participant", "participants", multiple=True, required=True)
+@click.option("--outcome", required=True, type=click.Choice(["passed", "failed"]))
+@click.option("--notes", default="")
+def bg_drill(name, participants, outcome, notes):
+    """Record an emergency-unlock drill."""
+    from certadillo import breakglass
+
+    _bg(lambda p: {"drill": breakglass.record_drill(p.s, "cli", name, list(participants), outcome, notes).id})
+
+
 @main.group()
 def ca():
     """Certificate authorities and their keys."""

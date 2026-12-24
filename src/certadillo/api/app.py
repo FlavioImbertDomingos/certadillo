@@ -268,6 +268,32 @@ class SubCAIn(BaseModel):
     alg: str = Field("ec-p384", pattern=r"^(ec-p256|ec-p384|rsa-3072|rsa-4096|ml-dsa-65|ml-dsa-87)$")
 
 
+class BreakGlassIn(BaseModel):
+    name: str = Field(pattern=r"^[a-z0-9-]+$", max_length=120)
+    kind: str
+    threshold: int = Field(1, ge=1, le=50)
+    protects: str = Field("", max_length=255)
+    owner: str | None = Field(None, max_length=120)
+    description: str = Field("", max_length=2000)
+
+
+class CustodianIn(BaseModel):
+    holder: str = Field(min_length=1, max_length=120)
+    email: str | None = Field(None, max_length=255)
+    principal: str | None = Field(None, max_length=120)
+    share_label: str = Field("", max_length=64)
+
+
+class LeaversIn(BaseModel):
+    holders: list[str] = Field(min_length=1, max_length=500)
+
+
+class UnlockDrillIn(BaseModel):
+    participants: list[str] = Field(min_length=1, max_length=50)
+    outcome: str = Field(pattern=r"^(passed|failed)$")
+    notes: str = Field("", max_length=4000)
+
+
 class CAOwnerIn(BaseModel):
     owner: str = Field(min_length=1, max_length=120)
 
@@ -1228,6 +1254,65 @@ def create_app(settings: Settings | None = None, background: bool = True) -> Fas
             d["responsibility"] = rollover.responsibility(p.s, p.settings, p.policies, p.ca.get(pl.ca), by)
             out.append(d)
         return out
+
+    # ---------------------------------------------------------- break-glass custodians
+    @app.get("/api/v1/break-glass", tags=["break-glass"])
+    def break_glass_list(p: Platform = Depends(platform), who: Actor = Depends(actor)):
+        """Each break-glass secret: who holds it, whether the quorum holds, and its last drill. Never the secret."""
+        who.require("admin", "approver", "auditor")
+        from certadillo import breakglass
+
+        return [st.as_dict() for st in breakglass.states(p.s)]
+
+    @app.post("/api/v1/break-glass", status_code=201, tags=["break-glass"])
+    def break_glass_add(body: BreakGlassIn, p: Platform = Depends(platform), who: Actor = Depends(actor)):
+        who.require("admin")
+        from certadillo import breakglass
+
+        s = breakglass.add_secret(p.s, who.name, **body.model_dump())
+        p.commit()
+        return breakglass.state(p.s, s).as_dict()
+
+    @app.post("/api/v1/break-glass/{name}/custodians", status_code=201, tags=["break-glass"])
+    def custodian_add(name: str, body: CustodianIn, p: Platform = Depends(platform), who: Actor = Depends(actor)):
+        who.require("admin")
+        from certadillo import breakglass
+
+        c = breakglass.add_custodian(p.s, who.name, name, **body.model_dump())
+        p.commit()
+        return {"id": c.id, "holder": c.holder, "secret": name}
+
+    @app.delete("/api/v1/break-glass/{name}/custodians/{custodian_id}", tags=["break-glass"])
+    def custodian_remove(name: str, custodian_id: int, reason: str = "", p: Platform = Depends(platform),
+                         who: Actor = Depends(actor)):
+        """Take a holder off the register, after the secret has been re-split without them."""
+        who.require("admin")
+        from certadillo import breakglass
+
+        breakglass.remove_custodian(p.s, who.name, name, custodian_id, reason)
+        p.commit()
+        return {"removed": custodian_id, "secret": name}
+
+    @app.post("/api/v1/custodians/leavers", tags=["break-glass"])
+    def custodian_leavers(body: LeaversIn, p: Platform = Depends(platform), who: Actor = Depends(actor)):
+        """For the IdP or HR leaver workflow: names, emails or logins of people who left.
+        Returns the break-glass shares they held (often none)."""
+        who.require("admin")
+        from certadillo import breakglass
+
+        hits = breakglass.mark_leavers(p.s, who.name, body.holders)
+        p.commit()
+        return {"marked": hits}
+
+    @app.post("/api/v1/break-glass/{name}/drills", status_code=201, tags=["break-glass"])
+    def unlock_drill(name: str, body: UnlockDrillIn, p: Platform = Depends(platform), who: Actor = Depends(actor)):
+        """Record an emergency-unlock drill. A passed drill needs the quorum of different current holders."""
+        who.require("admin", "approver")
+        from certadillo import breakglass
+
+        d = breakglass.record_drill(p.s, who.name, name, body.participants, body.outcome, body.notes)
+        p.commit()
+        return {"id": d.id, "secret": name, "outcome": d.outcome, "held_at": as_utc(d.held_at).isoformat()}
 
     @app.put("/api/v1/cas/{name}/owner", tags=["ca"])
     def set_ca_owner(name: str, body: CAOwnerIn, p: Platform = Depends(platform), who: Actor = Depends(actor)):
