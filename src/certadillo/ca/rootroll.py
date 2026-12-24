@@ -109,6 +109,9 @@ def roll_online(p, old_name: str, new_name: str, years: int = 20, alg: str | Non
     """Create a new root next to an online one, and both link certificates.
     Run in a key ceremony with a ceremony token: the application's own
     credentials should not be able to sign with a root."""
+    from certadillo.services import assert_people
+
+    assert_people(p.s, operator, witness)
     from certadillo.audit.log import record
     from certadillo.ca.rollover import key_alg
 
@@ -143,6 +146,9 @@ def import_root(p, name: str, cert_pem: str, successor_of: str, cross_pem: str, 
                 operator: str = "", witness: str = "") -> dict:
     """Publish a new offline root and the link certificates signed at the
     offline machine. Nothing here can sign with it."""
+    from certadillo.services import assert_people
+
+    assert_people(p.s, operator, witness)
     from certadillo.audit.log import record
     from certadillo.ca.offline import OFFLINE
     from certadillo.db import CertificateAuthority

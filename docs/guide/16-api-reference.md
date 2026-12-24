@@ -66,6 +66,7 @@ Authenticate with `X-API-Key: <key>` or `Authorization: Bearer <key>`. Errors ar
 | `POST` | `/api/v1/cas/{name}/switch` | admin | switch to the standby successor of the CA now; for a root, activate its successor root |
 | `GET` | `/pki/ca/{name}/cross.crt`, `.pem` | public | a successor root signed by the root it replaces |
 | `GET` | `/pki/ca/{name}/link.crt`, `.pem` | public | a replaced root signed by its successor |
+| `POST` | `/api/v1/proposals` | assistant | up to five proposals; each becomes an approval request a person decides |
 | `GET` | `/api/v1/break-glass` | admin, approver, auditor | break-glass secrets: holders, quorum, last drill (never the secrets) |
 | `POST` | `/api/v1/break-glass` | admin | register a break-glass secret |
 | `POST` | `/api/v1/break-glass/{name}/custodians` | admin | add a holder |

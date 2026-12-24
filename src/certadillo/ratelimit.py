@@ -22,7 +22,8 @@ import threading
 import time
 
 DEFAULT_REQUEST_LIMITS = {"app": "600/m", "agent": "600/m", "gateway": "1200/m", "admin": "1200/m",
-                          "operator": "1200/m", "approver": "1200/m", "auditor": "1200/m"}
+                          "operator": "1200/m", "approver": "1200/m", "auditor": "1200/m",
+                          "assistant": "120/m"}
 _UNITS = {"s": 1, "m": 60, "h": 3600, "d": 86400}
 
 

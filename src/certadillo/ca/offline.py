@@ -73,6 +73,12 @@ def prepare_issuing(p, name: str, alg: str = "ec-p384", operator: str = "", witn
     from certadillo.db import CertificateAuthority
 
     _check_people(operator, witness)
+    from certadillo.services import assert_people
+
+    try:
+        assert_people(p.s, operator, witness)
+    except ValueError as exc:
+        raise CeremonyError(str(exc)) from None
     if not _NAME.fullmatch(name):
         raise CeremonyError("CA names are 3-60 lowercase letters, digits and hyphens")
     if p.s.query(CertificateAuthority).filter_by(name=name).first():
@@ -110,6 +116,12 @@ def import_issuing(p, name: str, cert_pem: str, root_pem: str, operator: str = "
     from certadillo.db import CertificateAuthority
 
     _check_people(operator, witness)
+    from certadillo.services import assert_people
+
+    try:
+        assert_people(p.s, operator, witness)
+    except ValueError as exc:
+        raise CeremonyError(str(exc)) from None
     pending = _pending_dir(p.settings) / f"{name}.json"
     if not pending.exists():
         raise CeremonyError(f"no open ceremony for {name}; start with `certadillo ca offline-csr`")

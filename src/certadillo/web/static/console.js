@@ -228,11 +228,24 @@ function renderInv() {
 ["#f-status", "#f-source"].forEach(s => $(s).onchange = renderInv); $("#f-q").oninput = renderInv;
 
 // ---------------- approvals
+// A proposal from an AI assistant: what it says it did and why. The reasoning
+// is the agent's own text, shown as such and never as Certadillo's.
+function details(payload) { const {proposal, ...rest} = payload || {}; return rest; }
+function proposalBlock(r) {
+  const pr = r.payload && r.payload.proposal;
+  if (!pr) return "";
+  const who = [pr.model, pr.prompt_version && `prompt ${pr.prompt_version}`, pr.client].filter(Boolean).join(", ");
+  return html`<div class="proposal"><strong>${pr.title}</strong> <span class="muted">(batch ${pr.batch}${who ? ", " + who : ""})</span>
+    <div class="muted">The agent's reasoning, written by the agent and not checked by Certadillo:</div>
+    <blockquote>${pr.reasoning}</blockquote>
+    <div class="muted">Evidence it cites:</div>
+    <ul>${(pr.evidence || []).map(e => html`<li><code>${e.type}</code> ${e.ref}${e.excerpt ? html`: <q>${e.excerpt}</q>` : ""}</li>`)}</ul></div>`;
+}
 async function loadApprovals() {
   const rows = await api("/api/v1/approvals");
   render($("#appr"), rows.length
     ? html`<table><tr><th>#</th><th>Action</th><th>Details</th><th>Requested by</th><th>Status</th><th></th></tr>${rows.map(r =>
-      html`<tr><td>${r.id}</td><td>${r.action}</td><td><pre>${JSON.stringify(r.payload)}</pre></td><td>${r.requested_by}</td><td>${pill(r.status)}${r.decided_by ? html`<br>by ${r.decided_by}` : ""}</td>
+      html`<tr><td>${r.id}</td><td>${r.action}</td><td>${proposalBlock(r)}<pre>${JSON.stringify(details(r.payload))}</pre></td><td>${r.requested_by}${r.payload && r.payload.proposal ? html`<br><span class="pill warning">AI assistant</span>` : ""}</td><td>${pill(r.status)}${r.decided_by ? html`<br>by ${r.decided_by}` : ""}</td>
     <td>${r.status === "pending" ? html`<button class="primary" data-ok="${r.id}">Approve</button> <button data-no="${r.id}">Reject</button>` : ""}</td></tr>`)}</table>`
     : html`No approval requests.`);
   document.querySelectorAll("[data-ok],[data-no]").forEach(b => b.onclick = async () => {
