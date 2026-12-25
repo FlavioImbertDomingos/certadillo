@@ -1325,6 +1325,18 @@ def create_app(settings: Settings | None = None, background: bool = True) -> Fas
         p.commit()
         return {"id": d.id, "secret": name, "outcome": d.outcome, "held_at": as_utc(d.held_at).isoformat()}
 
+    @app.get("/api/v1/certificates/{cert_id}/owner-candidates", tags=["inventory"])
+    def owner_candidates(cert_id: int, dns: bool = False, cmdb: bool = False, p: Platform = Depends(platform),
+                         who: Actor = Depends(actor)):
+        """Who an unmanaged certificate probably belongs to, with the evidence. Changes nothing."""
+        who.require("admin", "operator", "approver", "auditor")
+        from certadillo import ownerfinder
+
+        c = p.s.get(Certificate, cert_id)
+        if c is None:
+            raise LookupError("certificate not found")
+        return ownerfinder.candidates(p.s, p.settings, c, dns=dns, cmdb=cmdb)
+
     # ---------------------------------------------------------- AI assistant proposals
     @app.post("/api/v1/proposals", status_code=201, tags=["assistant"])
     def make_proposals(body: ProposalsIn, request: Request, p: Platform = Depends(platform),

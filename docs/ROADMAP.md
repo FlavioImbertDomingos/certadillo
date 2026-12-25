@@ -14,11 +14,11 @@ interface it plugs into so contributors can pick one up.
 | [Security hardening](#security-hardening-from-the-threat-model) | Done except a separate signing service | 9 of 10 |
 | [Phase 7: enterprise CLM features](#phase-7-enterprise-clm-features) | Core features, console, code signing and SSH key discovery done; IIS/NetScaler/Key Vault push, native signing clients, SSH key rotation and follow-ups open | 8 of 15 |
 | [CA lifecycle: intermediates that do not expire unnoticed](#ca-lifecycle-intermediates-that-do-not-expire-unnoticed) | Done | 7 of 7 |
-| [AI assistant: proposes, people approve](#ai-assistant-proposes-people-approve) | Read-only MCP server, the assistant role, proposals and untrusted-input handling done; the rest open | 4 of 10 |
+| [AI assistant: proposes, people approve](#ai-assistant-proposes-people-approve) | Read-only MCP server, the assistant role, proposals, untrusted-input handling and the owner finder done; the rest open | 5 of 10 |
 | [Phase 4: workload identity](#phase-4-workload-identity) | Not started | 0 of 3 |
 | [Phase 5: post-quantum](#phase-5-post-quantum) | ML-DSA issuance and the agility drill done; composite certificates and hybrid key exchange tracking open | 2 of 4 |
 | [Phase 6: production hardening](#phase-6-production-hardening) | Done | 8 of 8 |
-| Total | | 54 of 83 |
+| Total | | 55 of 83 |
 
 Below, every item is marked done (shipped and tested) or open (not built
 yet). GitHub shows them as ticked and empty checkboxes, the knowledge base as
@@ -372,10 +372,15 @@ policy, approving anything, or taking part in a key ceremony.
   in CN, OU, DNS and URI SANs, discovery locations, team names and ticket
   text, played by an agent that obeys every one, gets no proposal through.
   Interface: `untrusted.py`, `proposals.py`, `tests/test_untrusted_input.py`.
-- [ ] **Owner finder.** For `UnmanagedCertificate`, gather evidence from DNS,
-  the scan location, Certificate Transparency, the ServiceNow CMDB and repo
-  history, and propose the app and team with the evidence attached. Assigning
-  stays an approval.
+- [x] **Owner finder** (December 2026). For an unmanaged certificate,
+  evidence from the apps' approved domains, related certificates (CT-found
+  ones included), the scan host, DNS and the ServiceNow CMDB ranks the apps
+  it points to; only an app whose approved domains cover a name is a
+  candidate, the rest are leads. `certadillo find-owners`,
+  `GET /api/v1/certificates/{id}/owner-candidates` and the MCP tool
+  `find_owner`, whose evidence goes straight into `propose_owner`. Assigning
+  stays an approval. Repo history is not read: Certadillo has no access to
+  source repositories. Interface: `ownerfinder.py`.
 - [ ] **Alert triage and incident write-ups.** For CA and certificate alerts
   (`UpstreamCAExpiring`, `IssuanceTruncated`, `CertificateExpiringSoon` in
   production), write what depends on the certificate, who has to act and by

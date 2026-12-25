@@ -49,6 +49,7 @@ refused except to this machine.
 
 | Tool | What it answers |
 | --- | --- |
+| `find_owner` | For an unmanaged certificate, the apps it probably belongs to, with evidence from approved domains, related certificates, the scan host, and optionally DNS and the ServiceNow CMDB; only apps whose approved domains cover a name are proposable |
 | `summary` | Who the key is, the inventory at a glance, open alerts by severity, the ten most urgent alerts |
 | `search_certificates` | Certificates by text (common name, SAN, issuer, location), status, source, app, profile, backend, expiring within N days or renewal due, soonest expiry first |
 | `get_certificate` | One certificate: names, dates, key, owner app, status, the CA chain above it with each CA's expiry, and its renewal window |

@@ -209,6 +209,29 @@ def integrity_reseal():
     click.echo(json.dumps(res))
 
 
+@main.command("find-owners")
+@click.option("--limit", default=50, show_default=True, type=int)
+@click.option("--dns", is_flag=True, help="also compare DNS answers")
+@click.option("--cmdb", is_flag=True, help="also ask the ServiceNow CMDB")
+def find_owners(limit, dns, cmdb):
+    """For each unmanaged certificate, the most likely owner and why. Changes nothing."""
+    from certadillo import ownerfinder
+    from certadillo.db import Certificate
+    from certadillo.runtime import init_runtime
+
+    out = []
+    with init_runtime().platform() as p:
+        q = p.s.query(Certificate).filter(Certificate.app_id.is_(None), Certificate.status == "active")
+        for c in q.order_by(Certificate.not_after).limit(limit):
+            r = ownerfinder.candidates(p.s, p.settings, c, dns=dns, cmdb=cmdb)
+            top = r["candidates"][0] if r["candidates"] else None
+            out.append({"certificate_id": c.id, "common_name": c.common_name, "location": c.location,
+                        "best": {k: top[k] for k in ("app", "team", "score")} if top else None,
+                        "evidence": [e["excerpt"] for e in top["evidence"]] if top else [],
+                        "leads": [ld["app"] for ld in r["leads"]][:3]})
+    click.echo(json.dumps(out, indent=2))
+
+
 @main.group("break-glass")
 def break_glass():
     """Who holds each break-glass secret, and the emergency-unlock drill.

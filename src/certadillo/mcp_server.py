@@ -328,6 +328,14 @@ def tool_list_approvals(api: ReadOnlyAPI, args: dict) -> dict:
             "note": "read only: approving or rejecting is for a person, in the console or the API"}
 
 
+def tool_find_owner(api: ReadOnlyAPI, args: dict) -> dict:
+    cid = _int(args, "certificate_id")
+    if cid is None:
+        raise ToolError("certificate_id is required")
+    return api.get(f"/api/v1/certificates/{cid}/owner-candidates", "find_owner",
+                   {"dns": "true" if args.get("dns") else None, "cmdb": "true" if args.get("cmdb") else None})
+
+
 # ------------------------------------------------------------------ proposals (with --allow-proposals)
 def _proposal(kind: str, params: dict, args: dict) -> dict:
     ev = args.get("evidence")
@@ -387,6 +395,13 @@ LIMIT = {"type": "integer", "minimum": 1, "description": "most rows to return"}
 SEV = {"type": "string", "enum": ["info", "warning", "critical"]}
 
 TOOLS = [
+    Tool("find_owner", "Find an owner",
+         "Who an unmanaged certificate probably belongs to: candidate apps with evidence from their approved "
+         "domains, related certificates, the host it was found on, and optionally DNS and the ServiceNow CMDB. "
+         "A candidate is proposable only when one of the names is in the app's approved domains; pass its "
+         "evidence to propose_owner (with --allow-proposals). Changes nothing.",
+         _obj({"certificate_id": INT, "dns": {"type": "boolean"}, "cmdb": {"type": "boolean"}}, ["certificate_id"]),
+         tool_find_owner),
     Tool("summary", "Platform summary",
          "Who this key is, the inventory at a glance (certificates by status and source, expiring soon, weak "
          "crypto), open alerts by severity, and the ten most urgent alerts.",
