@@ -2,7 +2,7 @@
 
 ## Policy rules
 
-A rejected request returns every rule that failed (REST: `422`, EST: `400` with the text, ACME: `badCSR` or `rejectedIdentifier`, SCEP: a FAILURE CertRep plus an audit event, CMP: a rejection with the rules in the status text). Each rejection is also written to the audit trail as `certificate.rejected`.
+A rejected request returns every rule that failed (REST: `422`, EST: `400` with the text, ACME: `badCSR` or `rejectedIdentifier`, SCEP: a FAILURE CertRep plus an audit event, CMP: a rejection with the rules in the status text). Each rejection is also written to the audit trail as `certificate.rejected`. Over REST, in the console and in `certadillo cert request`, the refusal also comes with plain steps and a CSR command that would pass (see [the REST API](04-rest-api.md#request-a-certificate)).
 
 | Rule | What it means | Fix |
 | --- | --- | --- |

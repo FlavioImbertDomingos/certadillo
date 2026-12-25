@@ -1,6 +1,6 @@
 # Runbook
 
-Each alert links here by anchor. Every section says what the alert means, how to check it, and what to do.
+Each alert links here by anchor. Every section says what the alert means, how to check it, and what to do. For certificate and CA alerts, `certadillo triage <fingerprint>` also writes up what depends on the certificate, who acts, by when, and drafts of the change (see [triage write-ups](guide/13-alerting-observability.md#triage-write-ups)).
 
 ## CertificateExpired
 

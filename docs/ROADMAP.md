@@ -14,11 +14,11 @@ interface it plugs into so contributors can pick one up.
 | [Security hardening](#security-hardening-from-the-threat-model) | Done except a separate signing service | 9 of 10 |
 | [Phase 7: enterprise CLM features](#phase-7-enterprise-clm-features) | Core features, console, code signing and SSH key discovery done; IIS/NetScaler/Key Vault push, native signing clients, SSH key rotation and follow-ups open | 8 of 15 |
 | [CA lifecycle: intermediates that do not expire unnoticed](#ca-lifecycle-intermediates-that-do-not-expire-unnoticed) | Done | 7 of 7 |
-| [AI assistant: proposes, people approve](#ai-assistant-proposes-people-approve) | Read-only MCP server, the assistant role, proposals, untrusted-input handling and the owner finder done; the rest open | 5 of 10 |
+| [AI assistant: proposes, people approve](#ai-assistant-proposes-people-approve) | Read-only MCP server, the assistant role, proposals, untrusted-input handling, the owner finder, refusal explanations and alert triage done; the rest open | 7 of 10 |
 | [Phase 4: workload identity](#phase-4-workload-identity) | Not started | 0 of 3 |
 | [Phase 5: post-quantum](#phase-5-post-quantum) | ML-DSA issuance and the agility drill done; composite certificates and hybrid key exchange tracking open | 2 of 4 |
 | [Phase 6: production hardening](#phase-6-production-hardening) | Done | 8 of 8 |
-| Total | | 55 of 83 |
+| Total | | 57 of 83 |
 
 Below, every item is marked done (shipped and tested) or open (not built
 yet). GitHub shows them as ticked and empty checkboxes, the knowledge base as
@@ -381,14 +381,24 @@ policy, approving anything, or taking part in a key ceremony.
   `find_owner`, whose evidence goes straight into `propose_owner`. Assigning
   stays an approval. Repo history is not read: Certadillo has no access to
   source repositories. Interface: `ownerfinder.py`.
-- [ ] **Alert triage and incident write-ups.** For CA and certificate alerts
-  (`UpstreamCAExpiring`, `IssuanceTruncated`, `CertificateExpiringSoon` in
-  production), write what depends on the certificate, who has to act and by
-  when, and draft the change (a campaign, a CA request, a ticket), posted
-  through the existing Slack, Jira and ServiceNow notifiers.
-- [ ] **Explain refusals to app teams.** In the console and `certadillo cert`,
-  turn a 422 policy refusal into plain steps, including the CSR command that
-  would pass, from the policy engine's own violations.
+- [x] **Alert triage and incident write-ups** (December 2026). For
+  certificate alerts, issuing CA alerts and `UpstreamCAExpiring`: what depends
+  on it (apps and teams, installations, hosts, pinned folders), who has to act
+  (the owner, or the owner finder's best guess) and by when, and drafts of the
+  change (a renewal campaign, a CA successor request, an approval to decide,
+  a ticket), postable to the existing Slack, Jira and ServiceNow channels.
+  Built from the inventory with no model, so it works without an agent.
+  `certadillo triage`, `GET /api/v1/alerts/{fingerprint}/triage`, MCP
+  `triage_alert`. Interface: `alerting/triage.py`.
+- [x] **Explain refusals to app teams** (December 2026). A 422 policy
+  refusal keeps its violations and gains an explanation built from them: one
+  step per problem (what, why, the fix, and whether the requester or the PKI
+  team can make it) and a request that would pass, as an openssl command and
+  as `certadillo cert request`, from the names in the app's scope and a key
+  type the profile accepts. Shown as steps in the console and the CLI, and
+  returned by the dry-run policy check. No model involved; the tests run the
+  suggested command and issue the CSR it makes. Interface:
+  `policy/explain.py`.
 - [ ] **Audit questions and evidence.** Answer ad hoc questions over the
   inventory and audit trail ("every RSA-2048 certificate in production issued
   outside Certadillo") and assemble PCI DSS 4.0 evidence (requirement 4.2.1.1,

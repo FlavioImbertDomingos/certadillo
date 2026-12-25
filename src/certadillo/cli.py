@@ -209,6 +209,34 @@ def integrity_reseal():
     click.echo(json.dumps(res))
 
 
+@main.command("triage")
+@click.argument("fingerprint")
+@click.option("--post", "channel", type=click.Choice(["slack", "jira", "servicenow"]),
+              help="also post the write-up through this configured channel")
+@click.option("--json", "as_json", is_flag=True, help="print the structured write-up")
+def triage_cmd(fingerprint, channel, as_json):
+    """Write up an alert: what depends on it, who acts, by when, and the change to make."""
+    from certadillo.alerting import triage
+    from certadillo.alerting.notifiers import build_global_notifiers
+    from certadillo.audit.log import record
+    from certadillo.db import AlertState
+    from certadillo.runtime import init_runtime
+
+    with init_runtime().platform() as p:
+        a = p.s.get(AlertState, fingerprint)
+        if a is None:
+            raise click.ClickException("alert not found (see GET /api/v1/alerts)")
+        t = triage.triage(p.s, p.settings, p.policies, a)
+        if channel:
+            n = next((x for x in build_global_notifiers(p.settings) if x.name == channel), None)
+            if n is None:
+                raise click.ClickException(f"no {channel} channel is configured")
+            triage.post(t, n)
+            record(p.s, "cli", "alert.triage.post", fingerprint, {"channel": channel, "rule": a.rule})
+            p.commit()
+    click.echo(json.dumps(t, indent=2, default=str) if as_json else t["text"])
+
+
 @main.command("find-owners")
 @click.option("--limit", default=50, show_default=True, type=int)
 @click.option("--dns", is_flag=True, help="also compare DNS answers")
@@ -1106,6 +1134,33 @@ def _client(server, key):
     return httpx.Client(base_url=server, headers={"X-API-Key": key}, timeout=30, verify=verify)
 
 
+def _refusal_text(r) -> str:
+    """A policy refusal as steps (from the server's explanation); anything else as the server said it."""
+    try:
+        body = r.json()
+    except ValueError:
+        return r.text
+    exp = body.get("explanation") if isinstance(body, dict) else None
+    if not exp:
+        return r.text
+    lines = [f"Refused: {exp['summary']}.", ""]
+    for i, s in enumerate(exp["steps"], 1):
+        who = "" if s["who"] == "you" else f" (ask {s['who']})"
+        lines.append(f"{i}. {s['problem']}{who}")
+        if s.get("why"):
+            lines.append(f"   Why: {s['why']}")
+        lines.append(f"   Fix: {s['fix']}")
+    if exp.get("certadillo_command") or exp.get("csr_command"):
+        lines += ["", f"A request that would pass ({exp.get('key', '')}):"]
+        if exp.get("certadillo_command"):
+            lines.append(f"  {exp['certadillo_command']}")
+        if exp.get("csr_command"):
+            lines.append(f"  or: {exp['csr_command']}")
+        if exp.get("csr_note"):
+            lines.append(f"  ({exp['csr_note']})")
+    return "\n".join(lines)
+
+
 def _key_and_csr(cn, sans, spiffe_id, key_type):
     from cryptography import x509
     from cryptography.hazmat.primitives import hashes, serialization
@@ -1167,7 +1222,7 @@ def cert_request(server, api_key, api_key_file, cn, san, spiffe_id, key_type, da
         click.echo(f"pending approval #{r.json()['approval_id']}")
         return
     if r.status_code != 201:
-        click.echo(r.text, err=True)
+        click.echo(_refusal_text(r), err=True)
         sys.exit(1)
     _write(out, key_pem, r.json())
     click.echo(f"issued serial {r.json()['serial']} valid until {r.json()['not_after']}")

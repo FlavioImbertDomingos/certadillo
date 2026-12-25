@@ -33,7 +33,24 @@ $("#apikey").value = KEY;
 
 // FastAPI field errors arrive as a list of {loc, msg}; policy refusals as violations; the rest as message/detail
 const FIELD_HINTS = {name: "lowercase letters, digits and dashes, starting with a letter or digit (e.g. card-auth-api)"};
+// A policy refusal as steps the requester can follow (policy/explain.py on the server).
+function explanationText(exp) {
+  const lines = [`Refused: ${exp.summary}.`, ""];
+  exp.steps.forEach((s, i) => {
+    lines.push(`${i + 1}. ${s.problem}${s.who === "you" ? "" : ` (ask ${s.who})`}`);
+    if (s.why) lines.push(`   Why: ${s.why}`);
+    lines.push(`   Fix: ${s.fix}`);
+  });
+  if (exp.certadillo_command || exp.csr_command) {
+    lines.push("", `A request that would pass (${exp.key || ""}):`);
+    if (exp.certadillo_command) lines.push(`  ${exp.certadillo_command}`);
+    if (exp.csr_command) lines.push(`  or: ${exp.csr_command}`);
+    if (exp.csr_note) lines.push(`  (${exp.csr_note})`);
+  }
+  return lines.join("\n");
+}
 function errorText(body, text) {
+  if (body && body.explanation) return explanationText(body.explanation);
   if (body && body.violations) return body.violations.map(v => `${v.rule}: ${v.message}`).join("\n");
   if (body && Array.isArray(body.detail)) {
     return body.detail.map(d => {
