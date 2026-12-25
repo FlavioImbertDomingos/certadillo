@@ -91,7 +91,7 @@ def clean(value: Any) -> Any:
 
 
 # ------------------------------------------------------------------ the read-only API client
-READ_POST_PATHS = ("/api/v1/policy/check",)
+READ_POST_PATHS = ("/api/v1/policy/check", "/api/v1/evidence/query")
 
 
 class ReadOnlyAPI:
@@ -328,6 +328,15 @@ def tool_list_approvals(api: ReadOnlyAPI, args: dict) -> dict:
             "note": "read only: approving or rejecting is for a person, in the console or the API"}
 
 
+def tool_evidence_query(api: ReadOnlyAPI, args: dict) -> dict:
+    body = {"source": args.get("source"), "filters": args.get("filters") or {}, "limit": _int(args, "limit") or 200}
+    return api._send("POST", "/api/v1/evidence/query", "evidence_query", json=body)
+
+
+def tool_pci_evidence(api: ReadOnlyAPI, args: dict) -> dict:
+    return api.get("/api/v1/reports/pci-evidence", "pci_evidence", {"days": _int(args, "days") or 90})
+
+
 def tool_triage_alert(api: ReadOnlyAPI, args: dict) -> dict:
     fp = str(args.get("fingerprint") or "")
     if not fp or not fp.isalnum():
@@ -402,6 +411,19 @@ LIMIT = {"type": "integer", "minimum": 1, "description": "most rows to return"}
 SEV = {"type": "string", "enum": ["info", "warning", "critical"]}
 
 TOOLS = [
+    Tool("evidence_query", "Query the inventory or audit trail",
+         "Answer an audit question with records: source 'certificates' (filters: environment, key_type, key_size, "
+         "key_size_below, issued_by_certadillo, source, app, team, classification, owned, status, expires_before, "
+         "expires_after, issued_after, issued_before, name_contains, issuer_contains, signature) or 'audit' "
+         "(filters: action or 'prefix.', actor, target_contains, app, after, before). Unknown filters are refused. "
+         "Every row has a cite (certificate:N, audit:N); quote them in your answer.",
+         _obj({"source": {"type": "string", "enum": ["certificates", "audit"]}, "filters": {"type": "object"},
+               "limit": INT}, ["source"]), tool_evidence_query),
+    Tool("pci_evidence", "PCI DSS 4.2.1.1 evidence",
+         "A draft PCI DSS v4.0 4.2.1.1 evidence pack: the PCI certificate inventory, algorithms in use, weak "
+         "cryptography, certificates expiring within 30 days, AD CS findings, approvals for PCI apps and the "
+         "audit chain's integrity, with gaps to resolve. A draft for a person to review.",
+         _obj({"days": INT}, []), tool_pci_evidence),
     Tool("triage_alert", "Triage an alert",
          "For a certificate or CA alert: what depends on it (certificates, apps, teams, installations, pinned "
          "folders), who has to act and by when, and drafts of the change (a renewal campaign, a CA successor "

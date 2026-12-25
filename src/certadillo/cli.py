@@ -209,6 +209,74 @@ def integrity_reseal():
     click.echo(json.dumps(res))
 
 
+@main.group()
+def evidence():
+    """Audit questions over the inventory and audit trail, and PCI DSS evidence."""
+
+
+def _filters(pairs) -> dict:
+    out = {}
+    for p in pairs:
+        if "=" not in p:
+            raise click.ClickException(f"--filter takes name=value, not {p!r}")
+        k, v = p.split("=", 1)
+        out[k.strip()] = v.strip()
+    return out
+
+
+@evidence.command("query")
+@click.option("--source", type=click.Choice(["certificates", "audit"]), required=True)
+@click.option("--filter", "pairs", multiple=True, help="name=value, e.g. key_size=2048 environment=prod")
+@click.option("--limit", default=200, show_default=True, type=int)
+def evidence_query(source, pairs, limit):
+    """Every matching record, each with its citation. See `certadillo evidence schema` for filters."""
+    from certadillo.reporting.evidence import QueryError, query
+    from certadillo.runtime import init_runtime
+
+    with init_runtime().platform() as p:
+        try:
+            out = query(p.s, {"source": source, "filters": _filters(pairs), "limit": limit})
+        except QueryError as exc:
+            raise click.ClickException(str(exc)) from None
+    click.echo(json.dumps(out, indent=2, default=str))
+
+
+@evidence.command("schema")
+def evidence_schema_cmd():
+    from certadillo.reporting.evidence import schema
+
+    click.echo(json.dumps(schema(), indent=2))
+
+
+@evidence.command("pci")
+@click.option("--days", default=90, show_default=True, type=int, help="period for approvals")
+@click.option("--markdown", is_flag=True, help="a document to review and edit, instead of JSON")
+def evidence_pci(days, markdown):
+    """A draft PCI DSS v4.0 4.2.1.1 evidence pack, for a person to review."""
+    from certadillo.reporting.evidence import pci_evidence, pci_markdown
+    from certadillo.runtime import init_runtime
+
+    with init_runtime().platform() as p:
+        pack = pci_evidence(p.s, p.settings, days)
+    click.echo(pci_markdown(pack) if markdown else json.dumps(pack, indent=2, default=str))
+
+
+@evidence.command("ask")
+@click.argument("question")
+def evidence_ask(question):
+    """A question in plain words, if a model is configured (CERTADILLO_AI_PROVIDER)."""
+    from certadillo import ai
+    from certadillo.runtime import init_runtime
+
+    with init_runtime().platform() as p:
+        try:
+            out = ai.ask(p.s, p.settings, question, "cli")
+        except ai.AIUnavailable as exc:
+            raise click.ClickException(f"{exc}; use `certadillo evidence query` instead") from None
+        p.commit()
+    click.echo(json.dumps(out, indent=2, default=str))
+
+
 @main.command("triage")
 @click.argument("fingerprint")
 @click.option("--post", "channel", type=click.Choice(["slack", "jira", "servicenow"]),

@@ -65,7 +65,7 @@ def actor(request: Request, p: Platform = Depends(platform)) -> Actor:
 
 # The only writes an AI assistant may make: a dry-run policy check, and proposals
 # that become approval requests for a person to decide.
-ASSISTANT_POST_PATHS = ("/api/v1/policy/check", "/api/v1/proposals")
+ASSISTANT_POST_PATHS = ("/api/v1/policy/check", "/api/v1/proposals", "/api/v1/evidence/query")
 
 
 def assistant_meta(request: Request) -> dict:
