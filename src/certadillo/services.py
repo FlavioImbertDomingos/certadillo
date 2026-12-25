@@ -663,8 +663,22 @@ class Platform:
         """The profile's rules, then the app's policy folder on top."""
         from certadillo.policy import folders
 
-        decision = self.engine.evaluate(csr, profile, app.allowed_domains, days, hours, prev_fp, pop_verified)
-        return folders.apply(folders.effective(self.s, app.folder_id), decision, csr, days, hours)
+        try:
+            decision = self.engine.evaluate(csr, profile, app.allowed_domains, days, hours, prev_fp, pop_verified)
+            return folders.apply(folders.effective(self.s, app.folder_id), decision, csr, days, hours)
+        except PolicyError as e:
+            # plain steps for the requester, from the same violations (policy/explain.py)
+            if getattr(e, "explanation", None) is None and hasattr(csr, "subject"):
+                from certadillo.policy.explain import from_csr
+
+                try:
+                    e.explanation = from_csr(csr, e.violations, app, profile,
+                                             self.policies.get("profiles", {}).get(profile, {}))
+                except Exception:  # noqa: BLE001 - an explanation must never hide the refusal
+                    import logging
+
+                    logging.getLogger("certadillo").exception("could not explain a policy refusal")
+            raise
 
     def check_request(self, actor: Actor, app_id: int, csr_pem: str, profile: str | None = None,
                       days: int | None = None, hours: int | None = None) -> dict:
@@ -704,6 +718,13 @@ class Platform:
                 blocks.extend(e.violations)
         out["violations"] = [{"rule": r, "message": m} for r, m in blocks]
         out["allowed"] = not blocks
+        if blocks:
+            from certadillo.policy.explain import explain, from_csr
+
+            prof = self.policies.get("profiles", {}).get(profile, {})
+            out["explanation"] = (from_csr(csr, blocks, app, profile, prof) if csr is not None else
+                                  explain(blocks, app=app.name, allowed_domains=app.allowed_domains,
+                                          profile_name=profile, profile=prof))
         if out["allowed"] and out["decision"]["dual_control"]:
             out["note"] = "allowed, but issuance waits for a second person's approval"
         return out

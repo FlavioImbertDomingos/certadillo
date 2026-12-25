@@ -5,6 +5,9 @@ features and may change behaviour; a patch version (0.x.y) only fixes bugs.
 
 ## Unreleased
 
+- Policy refusals explained: a 422 keeps its violations and gains plain steps
+  (what, why, the fix, who can make it) and a CSR command that would pass,
+  in the API, the console, `certadillo cert request` and the dry-run check.
 - Owner finder: for an unmanaged certificate, evidence from approved
   domains, related certificates, the scan host, DNS and the ServiceNow CMDB
   ranks the apps it probably belongs to (`certadillo find-owners`,

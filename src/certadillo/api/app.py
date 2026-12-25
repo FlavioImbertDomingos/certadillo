@@ -606,7 +606,10 @@ def create_app(settings: Settings | None = None, background: bool = True) -> Fas
 
     @app.exception_handler(PolicyError)
     async def _policy(_r, e: PolicyError):
-        return JSONResponse({"error": "policy_violation", "violations": [{"rule": r, "message": m} for r, m in e.violations]}, 422)
+        body = {"error": "policy_violation", "violations": [{"rule": r, "message": m} for r, m in e.violations]}
+        if getattr(e, "explanation", None):
+            body["explanation"] = e.explanation
+        return JSONResponse(body, 422)
 
     @app.exception_handler(Forbidden)
     async def _forbidden(_r, e):

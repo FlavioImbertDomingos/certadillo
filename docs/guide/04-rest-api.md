@@ -49,14 +49,30 @@ Body fields:
 
 If the profile needs dual control (code signing) the answer is `202 {"status": "pending_approval", "approval_id": N}`. Once approved, the certificate shows up in `GET /api/v1/certificates`, and `GET /api/v1/approvals` (an app key sees only its own requests) carries its `certificate_id`.
 
-A policy rejection is `422` with every rule that failed:
+A policy rejection is `422` with every rule that failed, and an explanation
+built from them: one step per problem (what is wrong, why, what to do, and
+whether you can fix it or need the PKI team), and a request that would pass,
+made of the names that are in your app's scope and a key type the profile
+accepts:
 
 ```json
 {"error": "policy_violation",
- "violations": [{"rule": "san_scope", "message": "evil.example.com is outside the app's approved domains"}]}
+ "violations": [{"rule": "san_scope", "message": "api.marketing.example is outside the app's approved domains"}],
+ "explanation": {
+   "summary": "1 thing(s) to change for card-api under profile tls-server; some need the PKI team",
+   "steps": [{"rule": "san_scope", "problem": "api.marketing.example is outside the app's approved domains",
+              "why": "Certificates are only issued for the names your app was approved for at onboarding.",
+              "fix": "Remove the name, or ask the PKI team to add it ... Approved for card-api: *.pay.bank.internal.",
+              "who": "the PKI team"}],
+   "passing_names": ["api.pay.bank.internal"], "key": "EC P-256",
+   "csr_command": "openssl req -new -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -keyout tls.key -out tls.csr -subj \"/CN=api.pay.bank.internal\" -addext \"subjectAltName=DNS:api.pay.bank.internal\"",
+   "certadillo_command": "certadillo cert request --cn api.pay.bank.internal --san api.pay.bank.internal --key-type ec",
+   "csr_note": "leaves out api.marketing.example, which cannot be issued to this app as it stands"}}
 ```
 
-[Troubleshooting](17-troubleshooting.md) lists every rule.
+`certadillo cert request` and the console print the explanation as numbered
+steps. `POST /api/v1/policy/check` returns the same explanation for a CSR you
+have not sent yet. [Troubleshooting](17-troubleshooting.md) lists every rule.
 
 ## Renew
 

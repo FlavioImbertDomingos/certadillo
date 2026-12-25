@@ -1106,6 +1106,33 @@ def _client(server, key):
     return httpx.Client(base_url=server, headers={"X-API-Key": key}, timeout=30, verify=verify)
 
 
+def _refusal_text(r) -> str:
+    """A policy refusal as steps (from the server's explanation); anything else as the server said it."""
+    try:
+        body = r.json()
+    except ValueError:
+        return r.text
+    exp = body.get("explanation") if isinstance(body, dict) else None
+    if not exp:
+        return r.text
+    lines = [f"Refused: {exp['summary']}.", ""]
+    for i, s in enumerate(exp["steps"], 1):
+        who = "" if s["who"] == "you" else f" (ask {s['who']})"
+        lines.append(f"{i}. {s['problem']}{who}")
+        if s.get("why"):
+            lines.append(f"   Why: {s['why']}")
+        lines.append(f"   Fix: {s['fix']}")
+    if exp.get("certadillo_command") or exp.get("csr_command"):
+        lines += ["", f"A request that would pass ({exp.get('key', '')}):"]
+        if exp.get("certadillo_command"):
+            lines.append(f"  {exp['certadillo_command']}")
+        if exp.get("csr_command"):
+            lines.append(f"  or: {exp['csr_command']}")
+        if exp.get("csr_note"):
+            lines.append(f"  ({exp['csr_note']})")
+    return "\n".join(lines)
+
+
 def _key_and_csr(cn, sans, spiffe_id, key_type):
     from cryptography import x509
     from cryptography.hazmat.primitives import hashes, serialization
@@ -1167,7 +1194,7 @@ def cert_request(server, api_key, api_key_file, cn, san, spiffe_id, key_type, da
         click.echo(f"pending approval #{r.json()['approval_id']}")
         return
     if r.status_code != 201:
-        click.echo(r.text, err=True)
+        click.echo(_refusal_text(r), err=True)
         sys.exit(1)
     _write(out, key_pem, r.json())
     click.echo(f"issued serial {r.json()['serial']} valid until {r.json()['not_after']}")
