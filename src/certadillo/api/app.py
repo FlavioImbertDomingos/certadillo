@@ -305,6 +305,10 @@ class ProposalsIn(BaseModel):
     proposals: list[ProposalItem] = Field(min_length=1, max_length=5)
 
 
+class TriagePostIn(BaseModel):
+    channel: str = Field(pattern=r"^(slack|jira|servicenow)$")
+
+
 class CAOwnerIn(BaseModel):
     owner: str = Field(min_length=1, max_length=120)
 
@@ -1465,6 +1469,37 @@ def create_app(settings: Settings | None = None, background: bool = True) -> Fas
         return [{"fingerprint": a.fingerprint, "rule": a.rule, "severity": a.severity, "summary": a.summary,
                  "labels": a.labels, "first_seen": as_utc(a.first_seen).isoformat(),
                  "resolved_at": as_utc(a.resolved_at).isoformat() if a.resolved_at else None} for a in rows]
+
+    @app.get("/api/v1/alerts/{fingerprint}/triage", tags=["observability"])
+    def alert_triage(fingerprint: str, p: Platform = Depends(platform), who: Actor = Depends(actor)):
+        """What depends on the alert's certificate or CA, who acts, by when, and drafts of the change."""
+        who.require("admin", "operator", "approver", "auditor")
+        from certadillo.alerting import triage
+
+        a = p.s.get(AlertState, fingerprint)
+        if a is None:
+            raise LookupError("alert not found")
+        return triage.triage(p.s, p.settings, p.policies, a)
+
+    @app.post("/api/v1/alerts/{fingerprint}/triage/post", tags=["observability"])
+    def alert_triage_post(fingerprint: str, body: TriagePostIn, p: Platform = Depends(platform),
+                          who: Actor = Depends(actor)):
+        """Post the write-up through a configured Slack, Jira or ServiceNow channel. Sends text; changes nothing."""
+        who.require("admin", "operator")
+        from certadillo.alerting import triage
+        from certadillo.alerting.notifiers import build_global_notifiers
+
+        a = p.s.get(AlertState, fingerprint)
+        if a is None:
+            raise LookupError("alert not found")
+        t = triage.triage(p.s, p.settings, p.policies, a)
+        n = next((x for x in build_global_notifiers(p.settings) if x.name == body.channel), None)
+        if n is None:
+            raise ValueError(f"no {body.channel} channel is configured on this server")
+        triage.post(t, n)
+        record(p.s, who.name, "alert.triage.post", fingerprint, {"channel": body.channel, "rule": a.rule})
+        p.commit()
+        return {"posted": body.channel, "subject": t["subject"]}
 
     @app.get("/api/v1/leaders", tags=["observability"])
     def leaders(who: Actor = Depends(actor)):

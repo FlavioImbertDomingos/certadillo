@@ -209,6 +209,34 @@ def integrity_reseal():
     click.echo(json.dumps(res))
 
 
+@main.command("triage")
+@click.argument("fingerprint")
+@click.option("--post", "channel", type=click.Choice(["slack", "jira", "servicenow"]),
+              help="also post the write-up through this configured channel")
+@click.option("--json", "as_json", is_flag=True, help="print the structured write-up")
+def triage_cmd(fingerprint, channel, as_json):
+    """Write up an alert: what depends on it, who acts, by when, and the change to make."""
+    from certadillo.alerting import triage
+    from certadillo.alerting.notifiers import build_global_notifiers
+    from certadillo.audit.log import record
+    from certadillo.db import AlertState
+    from certadillo.runtime import init_runtime
+
+    with init_runtime().platform() as p:
+        a = p.s.get(AlertState, fingerprint)
+        if a is None:
+            raise click.ClickException("alert not found (see GET /api/v1/alerts)")
+        t = triage.triage(p.s, p.settings, p.policies, a)
+        if channel:
+            n = next((x for x in build_global_notifiers(p.settings) if x.name == channel), None)
+            if n is None:
+                raise click.ClickException(f"no {channel} channel is configured")
+            triage.post(t, n)
+            record(p.s, "cli", "alert.triage.post", fingerprint, {"channel": channel, "rule": a.rule})
+            p.commit()
+    click.echo(json.dumps(t, indent=2, default=str) if as_json else t["text"])
+
+
 @main.command("find-owners")
 @click.option("--limit", default=50, show_default=True, type=int)
 @click.option("--dns", is_flag=True, help="also compare DNS answers")

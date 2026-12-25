@@ -328,6 +328,13 @@ def tool_list_approvals(api: ReadOnlyAPI, args: dict) -> dict:
             "note": "read only: approving or rejecting is for a person, in the console or the API"}
 
 
+def tool_triage_alert(api: ReadOnlyAPI, args: dict) -> dict:
+    fp = str(args.get("fingerprint") or "")
+    if not fp or not fp.isalnum():
+        raise ToolError("fingerprint is required (from list_alerts)")
+    return api.get(f"/api/v1/alerts/{fp}/triage", "triage_alert")
+
+
 def tool_find_owner(api: ReadOnlyAPI, args: dict) -> dict:
     cid = _int(args, "certificate_id")
     if cid is None:
@@ -395,6 +402,11 @@ LIMIT = {"type": "integer", "minimum": 1, "description": "most rows to return"}
 SEV = {"type": "string", "enum": ["info", "warning", "critical"]}
 
 TOOLS = [
+    Tool("triage_alert", "Triage an alert",
+         "For a certificate or CA alert: what depends on it (certificates, apps, teams, installations, pinned "
+         "folders), who has to act and by when, and drafts of the change (a renewal campaign, a CA successor "
+         "request, a ticket). Built from the inventory. Changes nothing.",
+         _obj({"fingerprint": STR}, ["fingerprint"]), tool_triage_alert),
     Tool("find_owner", "Find an owner",
          "Who an unmanaged certificate probably belongs to: candidate apps with evidence from their approved "
          "domains, related certificates, the host it was found on, and optionally DNS and the ServiceNow CMDB. "

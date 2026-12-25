@@ -5,6 +5,10 @@ features and may change behaviour; a patch version (0.x.y) only fixes bugs.
 
 ## Unreleased
 
+- Alert triage: for certificate and CA alerts, what depends on it, who acts,
+  by when, and drafts of the change, postable to Slack, Jira or ServiceNow
+  (`certadillo triage`, `GET /api/v1/alerts/{fingerprint}/triage`, MCP
+  `triage_alert`).
 - Policy refusals explained: a 422 keeps its violations and gains plain steps
   (what, why, the fix, who can make it) and a CSR command that would pass,
   in the API, the console, `certadillo cert request` and the dry-run check.

@@ -59,6 +59,30 @@ Each alert is sent when it starts, repeated every 4 hours (critical), 24 hours (
 | ServiceNow | `CERTADILLO_SNOW_URL`, `_USER`, `_PASSWORD`, `_ASSIGNMENT_GROUP` | one incident per new critical alert, `correlation_id` = alert fingerprint |
 | Team webhook | the team's `webhook_url` from onboarding | that team's alerts only |
 
+## Triage write-ups
+
+For a certificate or CA alert, Certadillo writes up what an on-call engineer
+needs, from the inventory (no model involved):
+
+| Alert | What depends on it | Who acts | By when | Drafts |
+| --- | --- | --- | --- | --- |
+| `CertificateExpiringSoon`, `CertificateExpired` | the app, push-provisioning installations, the host it was found on | the owning team, or the owner finder's best guess when nobody owns it | two days before it expires | check the installation, renew, or replace; assign an owner; a ticket |
+| `CAExpiring`, `IssuanceTruncated`, `NoValidIssuingCA`, `PinnedIssuingCAUnusable`, `CARollover*` | active certificates under the CA by app and team, pinned policy folders | the CA's owner, with the rollover state | the rollover's switch date, or the CA's expiry | approve the waiting successor, run the ceremony command, ask for the successor, switch, repoint folders, a renewal campaign to move certificates off it, a ticket |
+| `UpstreamCAExpiring` | certificates that chain to it, by app and team | the issuer's owner (`owner:` in policies.yaml) | the CA's expiry | a ticket to renew it upstream, a renewal campaign to reissue what chains to it |
+
+```bash
+certadillo triage <fingerprint>                 # the write-up as text
+certadillo triage <fingerprint> --post jira     # and open a Jira issue with it
+curl -s "${A[@]}" $S/api/v1/alerts/<fingerprint>/triage
+curl -s "${A[@]}" -X POST $S/api/v1/alerts/<fingerprint>/triage/post -d '{"channel": "servicenow"}'
+```
+
+Posting sends the write-up through the Slack, Jira or ServiceNow channel
+configured for alerts and changes nothing else; the drafts are drafts, and
+each change still goes through its own approval. The fingerprint is in
+`GET /api/v1/alerts` and in every alert. AI agents read the same write-up with
+the MCP tool `triage_alert`.
+
 ## Metrics
 
 `GET /metrics` in Prometheus format. The useful ones:
