@@ -53,6 +53,7 @@ PAGES = [
     ("mcp", "guide/29-mcp.md", "Operate", "AI agents (MCP)", None),
     ("self-dependency", "guide/30-self-dependency.md", "Operate", "Renewal paths that depend on themselves", None),
     ("break-glass", "guide/31-break-glass.md", "Operate", "Break-glass custodians", None),
+    ("audit-evidence", "guide/32-audit-evidence.md", "Operate", "Audit questions and PCI evidence", None),
     ("zero-trust-auth", "guide/21-zero-trust-auth.md", "Operate", "Zero-trust access (IdP)", None),
     ("administration", "guide/15-administration.md", "Operate", "Administration", None),
     ("api", "guide/16-api-reference.md", "Operate", "API reference", None),

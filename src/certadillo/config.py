@@ -181,6 +181,15 @@ class Settings:
         default_factory=lambda: int(_env("ASSISTANT_DAILY_PROPOSALS", "20") or 20))
     assistant_open_proposals: int = field(
         default_factory=lambda: int(_env("ASSISTANT_OPEN_PROPOSALS", "10") or 10))
+    # A model Certadillo may call (certadillo/ai.py): off by default. "anthropic"
+    # or "openai-compatible" (a self-hosted model inside the network, or a
+    # cloud gateway). Calls go through the egress allow-list.
+    ai_provider: str = field(default_factory=lambda: (_env("AI_PROVIDER", "off") or "off").lower())
+    ai_model: str | None = field(default_factory=lambda: _env("AI_MODEL"))
+    ai_base_url: str | None = field(default_factory=lambda: _env("AI_BASE_URL"))
+    ai_api_key: str | None = field(default_factory=lambda: _env("AI_API_KEY"))
+    ai_api_key_file: str | None = field(default_factory=lambda: _env("AI_API_KEY_FILE"))
+    ai_timeout_seconds: int = field(default_factory=lambda: int(_env("AI_TIMEOUT_SECONDS", "30") or 30))
     ca_rollover: str = field(default_factory=lambda: _env("CA_ROLLOVER", "approval") or "approval")
     # How long before the old CA could no longer sign a full-length certificate
     # the standby successor takes over.

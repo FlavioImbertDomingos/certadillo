@@ -69,6 +69,10 @@ Authenticate with `X-API-Key: <key>` or `Authorization: Bearer <key>`. Errors ar
 | `GET` | `/api/v1/certificates/{id}/owner-candidates` | admin, operator, approver, auditor | who an unmanaged certificate probably belongs to, with evidence (`dns=true`, `cmdb=true`) |
 | `GET` | `/api/v1/alerts/{fingerprint}/triage` | admin, operator, approver, auditor | what depends on the alert, who acts, by when, drafts of the change |
 | `POST` | `/api/v1/alerts/{fingerprint}/triage/post` | admin, operator | post the write-up to a configured `slack`, `jira` or `servicenow` channel |
+| `GET` | `/api/v1/evidence/schema` | admin, operator, approver, auditor, assistant | the sources and filters an evidence query accepts |
+| `POST` | `/api/v1/evidence/query` | admin, operator, approver, auditor, assistant | certificates or audit events by filters; every row cites its record |
+| `POST` | `/api/v1/evidence/ask` | admin, operator, approver, auditor | a plain-words question, when a model is configured; 503 otherwise |
+| `GET` | `/api/v1/reports/pci-evidence` | admin, operator, approver, auditor, assistant | a draft PCI DSS 4.2.1.1 evidence pack (`days`, `format=json` or `markdown`) |
 | `POST` | `/api/v1/proposals` | assistant | up to five proposals; each becomes an approval request a person decides |
 | `GET` | `/api/v1/break-glass` | admin, approver, auditor | break-glass secrets: holders, quorum, last drill (never the secrets) |
 | `POST` | `/api/v1/break-glass` | admin | register a break-glass secret |

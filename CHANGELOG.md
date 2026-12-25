@@ -5,6 +5,14 @@ features and may change behaviour; a patch version (0.x.y) only fixes bugs.
 
 ## Unreleased
 
+- Audit evidence: structured queries over certificates and the audit trail,
+  every row citing its record (`certadillo evidence query`, MCP
+  `evidence_query`), and a draft PCI DSS v4.0 4.2.1.1 evidence pack
+  (`certadillo evidence pci`).
+- An optional model (`CERTADILLO_AI_PROVIDER`: `anthropic` or
+  `openai-compatible`, off by default) turns plain-words questions into
+  evidence queries. It is sent the question and the query schema, never
+  records, and calls go through the egress allow-list.
 - Alert triage: for certificate and CA alerts, what depends on it, who acts,
   by when, and drafts of the change, postable to Slack, Jira or ServiceNow
   (`certadillo triage`, `GET /api/v1/alerts/{fingerprint}/triage`, MCP

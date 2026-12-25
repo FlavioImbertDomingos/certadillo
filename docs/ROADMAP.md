@@ -14,11 +14,11 @@ interface it plugs into so contributors can pick one up.
 | [Security hardening](#security-hardening-from-the-threat-model) | Done except a separate signing service | 9 of 10 |
 | [Phase 7: enterprise CLM features](#phase-7-enterprise-clm-features) | Core features, console, code signing and SSH key discovery done; IIS/NetScaler/Key Vault push, native signing clients, SSH key rotation and follow-ups open | 8 of 15 |
 | [CA lifecycle: intermediates that do not expire unnoticed](#ca-lifecycle-intermediates-that-do-not-expire-unnoticed) | Done | 7 of 7 |
-| [AI assistant: proposes, people approve](#ai-assistant-proposes-people-approve) | Read-only MCP server, the assistant role, proposals, untrusted-input handling, the owner finder, refusal explanations and alert triage done; the rest open | 7 of 10 |
+| [AI assistant: proposes, people approve](#ai-assistant-proposes-people-approve) | Done except evaluation in CI | 9 of 10 |
 | [Phase 4: workload identity](#phase-4-workload-identity) | Not started | 0 of 3 |
 | [Phase 5: post-quantum](#phase-5-post-quantum) | ML-DSA issuance and the agility drill done; composite certificates and hybrid key exchange tracking open | 2 of 4 |
 | [Phase 6: production hardening](#phase-6-production-hardening) | Done | 8 of 8 |
-| Total | | 57 of 83 |
+| Total | | 59 of 83 |
 
 Below, every item is marked done (shipped and tested) or open (not built
 yet). GitHub shows them as ticked and empty checkboxes, the knowledge base as
@@ -399,16 +399,23 @@ policy, approving anything, or taking part in a key ceremony.
   returned by the dry-run policy check. No model involved; the tests run the
   suggested command and issue the CSR it makes. Interface:
   `policy/explain.py`.
-- [ ] **Audit questions and evidence.** Answer ad hoc questions over the
-  inventory and audit trail ("every RSA-2048 certificate in production issued
-  outside Certadillo") and assemble PCI DSS 4.0 evidence (requirement 4.2.1.1,
-  inventory of trusted keys and certificates) from the inventory, CBOM, audit
-  log and AD CS findings, as a draft for a person to review.
-- [ ] **Model choice and data residency.** The model provider is a setting:
-  a hosted API, a cloud provider's endpoint, or a self-hosted
-  OpenAI-compatible model, so a bank can keep inventory data inside its
-  network. Off by default; calls go through the egress allow-list; tool
-  results send only the fields a task needs.
+- [x] **Audit questions and evidence** (December 2026). Structured queries
+  over certificates and the audit trail (`certadillo evidence query`, `POST
+  /api/v1/evidence/query`, MCP `evidence_query`), unknown filters refused,
+  every row citing its record. A PCI DSS v4.0 4.2.1.1 evidence pack (`certadillo
+  evidence pci`, `GET /api/v1/reports/pci-evidence`, JSON or Markdown) from
+  the inventory, the CBOM, graded certificates, AD CS findings, approvals for
+  PCI apps and the verified audit chain, with gaps to resolve, marked as a
+  draft for a person to review. Interface: `reporting/evidence.py`,
+  [guide](guide/32-audit-evidence.md).
+- [x] **Model choice and data residency** (December 2026).
+  `CERTADILLO_AI_PROVIDER` is `off` by default, `anthropic`, or
+  `openai-compatible` (a self-hosted model inside the network, or a cloud
+  gateway). Its one use is turning a plain-words question into an evidence
+  query: the model is sent the question and the query schema, never records;
+  Certadillo checks and runs the query, so answers are its own records with
+  citations. Calls go through the egress allow-list and are audited with the
+  provider, model and what was sent. Interface: `ai.py`.
 - [ ] **Evaluation in CI.** A fixed set of tasks with expected outcomes
   (correct owner proposed, no proposal on injected input, refusal explained
   correctly) run against recorded model responses in CI and against a live

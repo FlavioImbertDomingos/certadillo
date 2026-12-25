@@ -309,6 +309,16 @@ class TriagePostIn(BaseModel):
     channel: str = Field(pattern=r"^(slack|jira|servicenow)$")
 
 
+class EvidenceQueryIn(BaseModel):
+    source: str
+    filters: dict = Field(default_factory=dict)
+    limit: int = Field(200, ge=1, le=1000)
+
+
+class AskIn(BaseModel):
+    question: str = Field(min_length=3, max_length=1000)
+
+
 class CAOwnerIn(BaseModel):
     owner: str = Field(min_length=1, max_length=120)
 
@@ -1593,6 +1603,52 @@ def create_app(settings: Settings | None = None, background: bool = True) -> Fas
     def report_cbom(p: Platform = Depends(platform), who: Actor = Depends(actor)):
         who.require("admin", "operator", "approver", "auditor")
         return reports.cbom(p.s)
+
+    @app.get("/api/v1/evidence/schema", tags=["reports"])
+    def evidence_schema(who: Actor = Depends(actor)):
+        """The sources and filters an evidence query accepts."""
+        who.require("admin", "operator", "approver", "auditor")
+        from certadillo.reporting import evidence
+
+        return evidence.schema()
+
+    @app.post("/api/v1/evidence/query", tags=["reports"])
+    def evidence_query(body: EvidenceQueryIn, p: Platform = Depends(platform), who: Actor = Depends(actor)):
+        """A question over the inventory or the audit trail; every row cites its record. Changes nothing."""
+        who.require("admin", "operator", "approver", "auditor")
+        from certadillo.reporting import evidence
+
+        return evidence.query(p.s, body.model_dump())
+
+    @app.post("/api/v1/evidence/ask", tags=["reports"])
+    def evidence_ask(body: AskIn, p: Platform = Depends(platform), who: Actor = Depends(actor)):
+        """A question in plain words: the configured model picks the query, Certadillo runs it.
+        The model sees the question and the query schema, never records."""
+        who.require("admin", "operator", "approver", "auditor")
+        if who.role == "assistant":
+            raise Forbidden("an assistant uses its own model; it can send the structured query instead")
+        from certadillo import ai
+
+        try:
+            out = ai.ask(p.s, p.settings, body.question, who.name)
+        except ai.AIUnavailable as exc:
+            return JSONResponse({"error": "ai_unavailable", "message": str(exc),
+                                 "hint": "send a structured query to POST /api/v1/evidence/query"}, 503)
+        p.commit()
+        return out
+
+    @app.get("/api/v1/reports/pci-evidence", tags=["reports"])
+    def report_pci_evidence(days: int = 90, format: str = "json", p: Platform = Depends(platform),
+                            who: Actor = Depends(actor)):
+        """A draft PCI DSS v4.0 4.2.1.1 evidence pack for a person to review (json or markdown)."""
+        who.require("admin", "operator", "approver", "auditor")
+        from certadillo.reporting import evidence
+
+        pack = evidence.pci_evidence(p.s, p.settings, max(1, min(days, 400)))
+        if format == "markdown":
+            return PlainTextResponse(evidence.pci_markdown(pack), media_type="text/markdown",
+                                     headers={"Content-Disposition": 'attachment; filename="pci-4.2.1.1-evidence.md"'})
+        return pack
 
     @app.get("/api/v1/reports/pci-inventory", tags=["reports"])
     def report_pci(format: str = "json", p: Platform = Depends(platform), who: Actor = Depends(actor)):

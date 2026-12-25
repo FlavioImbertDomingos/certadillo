@@ -49,6 +49,8 @@ refused except to this machine.
 
 | Tool | What it answers |
 | --- | --- |
+| `evidence_query` | Answer an audit question with records: certificates or audit events by filters, every row with its citation |
+| `pci_evidence` | A draft PCI DSS v4.0 4.2.1.1 evidence pack, with the gaps to resolve |
 | `triage_alert` | For a certificate or CA alert: what depends on it, who acts and by when, and drafts of the change (a campaign, a CA request, a ticket) |
 | `find_owner` | For an unmanaged certificate, the apps it probably belongs to, with evidence from approved domains, related certificates, the scan host, and optionally DNS and the ServiceNow CMDB; only apps whose approved domains cover a name are proposable |
 | `summary` | Who the key is, the inventory at a glance, open alerts by severity, the ten most urgent alerts |

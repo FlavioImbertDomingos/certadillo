@@ -45,6 +45,7 @@ Pick the protocol your client already speaks. They all go through the same onboa
 - [AI agents: Certadillo as read-only MCP tools](29-mcp.md)
 - [Renewal paths that depend on themselves](30-self-dependency.md)
 - [Break-glass custodians and the emergency unlock](31-break-glass.md)
+- [Audit questions and PCI DSS evidence](32-audit-evidence.md)
 - [Zero-trust access with an external IdP (Entra ID, Vault, OIDC)](21-zero-trust-auth.md)
 - [Administration: roles, approvals, CAs, HSM, configuration](15-administration.md)
 - [API reference](16-api-reference.md)
