@@ -1,0 +1,14 @@
+{
+  "track": "approver",
+  "scenes": [
+    "This is the approver track. You are the second person: you decide requests, you read alerts and act on them, and you make sure the break-glass secrets could really be used in an emergency.",
+    "Start with what waits for you. Each request says what it would do, and who asked for it. Here, a production app wants every name under lab dot internal.",
+    "That scope is far too wide, so reject it, and say why. The requester sees your comment, and the audit trail keeps it.",
+    "Next, alerts. Evaluate them now, instead of waiting for the schedule. One is firing.",
+    "Find it in the list: a certificate for old dot vault dot lab dot internal, critical, expiring in under three days.",
+    "Ask for its write-up. It tells you what depends on the certificate, who has to act, by when, and the change to make. The same text can go straight into a chat channel or a ticket.",
+    "Finally, break-glass. The root H S M's PIN is split among three people, and two of them are needed. Once a year, prove that works: record a drill in which Alice and Bob, two current holders, unlocked it together.",
+    "Check the quorum. Enough holders are still active, and the last passed drill is today.",
+    "That's the track. You never approve your own requests, a rejection says why, you can read an alert's write-up, and every break-glass secret was drilled this year. Try it yourself with the approver script in docs, learn, scripts."
+  ]
+}
