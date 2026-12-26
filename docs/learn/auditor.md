@@ -4,7 +4,7 @@ For auditors and compliance. About 30 minutes.
 
 You need evidence, not screenshots. Every answer here cites the record it came from.
 
-Every command below is run by `tests/test_learning_path.py` against a real Certadillo, so it works as written. To follow along, start the lab ([setup](00-lab.md)) and run each step, or run the whole track with `certadillo lab run auditor --server $S`.
+Every command below is run by `tests/test_learning_path.py` against a real Certadillo, so it works as written. Start the lab ([setup](00-lab.md)), load the helper with `source docs/learn/lab.sh`, and run each step; or run the whole track with `bash docs/learn/scripts/auditor.sh`.
 
 ## Before you start
 
@@ -25,8 +25,16 @@ Someone else has already done this (the lab script does it for you):
 Every event is hash-chained to the one before.
 
 ```bash
+api -k "$AUDITOR_KEY" GET /api/v1/audit/verify
+```
+
+<details><summary>Without the helper</summary>
+
+```bash
 curl -s -H "X-API-Key: $AUDITOR_KEY" $S/api/v1/audit/verify
 ```
+
+</details>
 
 Expect `200`. Look at `valid: true` and the number of events.
 
@@ -35,8 +43,16 @@ Expect `200`. Look at `valid: true` and the number of events.
 A fixed set of filters, refused if unknown.
 
 ```bash
+api -k "$AUDITOR_KEY" POST /api/v1/evidence/query source=certificates filters:='{"key_type": "rsa", "key_size": 2048, "environment": "prod", "issued_by_certadillo": false}'
+```
+
+<details><summary>Without the helper</summary>
+
+```bash
 curl -s -H "X-API-Key: $AUDITOR_KEY" -X POST -H 'Content-Type: application/json' -d '{"source": "certificates", "filters": {"key_type": "rsa", "key_size": 2048, "environment": "prod", "issued_by_certadillo": false}}' $S/api/v1/evidence/query
 ```
+
+</details>
 
 With the CLI:
 
@@ -51,8 +67,16 @@ Expect `200`. Look at each row's `cite` (certificate:N).
 Approvals, rejections and who decided.
 
 ```bash
+api -k "$AUDITOR_KEY" POST /api/v1/evidence/query source=audit filters:='{"action": "approval.", "app": "cards-core"}'
+```
+
+<details><summary>Without the helper</summary>
+
+```bash
 curl -s -H "X-API-Key: $AUDITOR_KEY" -X POST -H 'Content-Type: application/json' -d '{"source": "audit", "filters": {"action": "approval.", "app": "cards-core"}}' $S/api/v1/evidence/query
 ```
+
+</details>
 
 Expect `200`.
 
@@ -61,8 +85,16 @@ Expect `200`.
 A draft to review, with the gaps first.
 
 ```bash
+api -k "$AUDITOR_KEY" GET "/api/v1/reports/pci-evidence?format=markdown"
+```
+
+<details><summary>Without the helper</summary>
+
+```bash
 curl -s -H "X-API-Key: $AUDITOR_KEY" $S/api/v1/reports/pci-evidence?format=markdown
 ```
+
+</details>
 
 With the CLI:
 
@@ -75,8 +107,16 @@ Expect `200`.
 ### 5. Download the 4.2.1.1 inventory as CSV
 
 ```bash
+api -k "$AUDITOR_KEY" GET "/api/v1/reports/pci-inventory?format=csv"
+```
+
+<details><summary>Without the helper</summary>
+
+```bash
 curl -s -H "X-API-Key: $AUDITOR_KEY" $S/api/v1/reports/pci-inventory?format=csv
 ```
+
+</details>
 
 Expect `200`.
 

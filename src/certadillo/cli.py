@@ -222,6 +222,21 @@ def lab_list():
         click.echo(f"{t.slug:14} {t.minutes:3} min  {t.title} (for {t.who})")
 
 
+@lab.command("cert")
+@click.option("--cn", required=True)
+@click.option("--days-left", type=int, default=60, show_default=True)
+@click.option("--rsa", "rsa_bits", type=int, help="an RSA key of this size instead of EC P-256")
+@click.option("--out", type=click.Path(dir_okay=False), required=True)
+def lab_cert(cn, days_left, rsa_bits, out):
+    """A self-signed certificate issued 30 days ago, standing in for one found on a server (lab use only)."""
+    from pathlib import Path
+
+    from certadillo.lab import found_cert
+
+    Path(out).write_text(found_cert(cn, days_left, rsa_bits))
+    click.echo(f"{out}: {cn}, {days_left} days left")
+
+
 @lab.command("run")
 @click.argument("track")
 @click.option("--server", envvar="CERTADILLO_SERVER", required=True)

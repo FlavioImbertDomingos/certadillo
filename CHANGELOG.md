@@ -3,6 +3,20 @@
 Versions follow semantic versioning. Before 1.0, a minor version (0.x.0) adds
 features and may change behaviour; a patch version (0.x.y) only fixes bugs.
 
+## Unreleased
+
+Learning path
+- `docs/learn/lab.sh`: a helper to `source` once, so each step is a short
+  `api POST /path field=value` command instead of a long curl and jq line.
+  The pages show the short command, with the plain curl under "Without the
+  helper".
+- `docs/learn/scripts/<track>.sh`: each track as a script that runs step by
+  step, pausing before each one (`LAB_AUTO=1` runs it straight through).
+  Generated from the same steps as the pages; the build runs every script
+  against a live server.
+- `certadillo lab cert`: a stand-in for a certificate found on a server,
+  issued 30 days ago, for the tracks that import one.
+
 ## 0.4.0 (December 2026)
 
 Upgrading: no database migrations in this release. The new

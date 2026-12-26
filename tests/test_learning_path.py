@@ -78,3 +78,64 @@ def test_evaluate_alerts_needs_admin_or_operator(client):
     r = client.post("/api/v1/alerts/evaluate", headers=ADMIN)
     assert r.status_code == 200
     assert any(e["action"] == "alerts.evaluate" for e in client.get("/api/v1/audit", headers=ADMIN).json())
+
+
+def _free_port() -> int:
+    import socket
+
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+@pytest.mark.skipif(any(shutil.which(t) is None for t in ("bash", "curl", "jq")),
+                    reason="needs bash, curl and jq")
+def test_track_scripts_run_against_a_live_server(tmp_path):
+    """docs/learn/scripts/*.sh, with docs/learn/lab.sh, against `certadillo serve`, as a reader would run them."""
+    import os
+    import secrets
+    import sys
+    import time
+    import urllib.request
+
+    port = _free_port()
+    env = {k: v for k, v in os.environ.items() if "proxy" not in k.lower() and not k.startswith("CERTADILLO_")}
+    admin, approver = secrets.token_hex(24), secrets.token_hex(24)
+    server_env = dict(env, CERTADILLO_BOOTSTRAP_ADMIN_KEY=admin, CERTADILLO_BOOTSTRAP_APPROVER_KEY=approver,
+                      CERTADILLO_DATA_DIR=str(tmp_path / "data"))
+    bindir = str(Path(sys.executable).parent)
+    server = subprocess.Popen([sys.executable, "-c", "from certadillo.cli import main; main()", "serve",
+                               "--port", str(port)], env=server_env, stdout=subprocess.DEVNULL,
+                              stderr=subprocess.STDOUT)
+    try:
+        base = f"http://127.0.0.1:{port}"
+        for _ in range(60):
+            try:
+                urllib.request.urlopen(base + "/healthz", timeout=1)
+                break
+            except OSError:
+                time.sleep(0.5)
+        run_env = dict(env, S=base, ADMIN_KEY=admin, APPROVER_KEY=approver, LAB_AUTO="1",
+                       PATH=bindir + os.pathsep + env.get("PATH", ""))
+        for slug in TRACKS:
+            work = tmp_path / slug
+            work.mkdir()
+            r = subprocess.run(["bash", str(ROOT / "docs" / "learn" / "scripts" / f"{slug}.sh")],
+                               env=dict(run_env, LAB_WORK=str(work)), capture_output=True, text=True, timeout=180)
+            assert r.returncode == 0, f"{slug}.sh failed:\n{r.stdout[-3000:]}\n{r.stderr[-3000:]}"
+            assert f"{slug}: every step passed" in r.stdout
+    finally:
+        server.terminate()
+        server.wait(timeout=10)
+
+
+def test_api_commands_are_valid_shell():
+    from certadillo.lab import _api, script
+
+    for t in TRACKS.values():
+        for s in t.setup + t.steps:
+            if s.method:
+                r = subprocess.run(["bash", "-n", "-c", _api(s)], capture_output=True, text=True)
+                assert r.returncode == 0, (t.slug, s.title, _api(s), r.stderr)
+        r = subprocess.run(["bash", "-n", "-c", script(t)], capture_output=True, text=True)
+        assert r.returncode == 0, (t.slug, r.stderr)
