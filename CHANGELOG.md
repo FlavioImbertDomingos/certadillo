@@ -3,7 +3,10 @@
 Versions follow semantic versioning. Before 1.0, a minor version (0.x.0) adds
 features and may change behaviour; a patch version (0.x.y) only fixes bugs.
 
-## Unreleased
+## 0.4.0 (December 2026)
+
+Upgrading: no database migrations in this release. The new
+`POST /api/v1/alerts/evaluate` needs the admin or operator role.
 
 Learning path
 - docs/learn: five hands-on tracks, one per role (app team, PKI admin,
