@@ -3,6 +3,19 @@
 Versions follow semantic versioning. Before 1.0, a minor version (0.x.0) adds
 features and may change behaviour; a patch version (0.x.y) only fixes bugs.
 
+## Unreleased
+
+Learning path
+- docs/learn: five hands-on tracks, one per role (app team, PKI admin,
+  approver, auditor, AI assistant setup), each step with its reason, the
+  command and what to expect. The pages are generated from
+  `certadillo/lab.py`, and every track is run in the tests, so a change that
+  breaks a step fails the build.
+- `certadillo lab list` and `certadillo lab run TRACK --server URL` run a
+  track against a lab server.
+- `POST /api/v1/alerts/evaluate` (admin, operator) evaluates alerts now
+  instead of waiting for housekeeping; audited as `alerts.evaluate`.
+
 ## 0.3.0 (December 2026)
 
 Upgrading: no database migrations in this release. The optional model is off

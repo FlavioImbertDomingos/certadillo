@@ -11,6 +11,7 @@ The same pages, plus interactive 3D walkthroughs of each protocol, are served by
 | New to Certadillo | [Concepts](01-concepts.md), then [Getting started](02-getting-started.md) |
 | An app team that needs certificates | [Onboarding](03-onboarding.md), then the page for your protocol |
 | Running the platform | [Administration](15-administration.md), [Alerting and observability](13-alerting-observability.md), the [runbook](../RUNBOOK.md) |
+| Learning by doing | The [learning path](../learn/README.md): a hands-on track for each role, tested on every build |
 
 ## Protocols
 
