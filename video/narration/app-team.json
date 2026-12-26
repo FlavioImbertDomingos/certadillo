@@ -1,0 +1,14 @@
+{
+  "track": "app-team",
+  "scenes": [
+    "This is the app team track of the Certadillo learning path. You own a service that needs TLS. Your PKI team has already onboarded your app and given you an API key. In about thirty minutes, you'll ask for a certificate, read a refusal and fix it, and then renew.",
+    "First, make a private key and a certificate signing request on your own machine. We add one name too many on purpose: auth dot marketing dot example. The key never leaves your machine. Only the request is sent.",
+    "Now ask for the certificate with your app's key. Certadillo checks every name against the domains your app was approved for, and this one is outside them, so the answer is a four twenty-two. Read the explanation. It says what is wrong, how to fix it, and who can make the fix: remove the name, or ask the PKI team to approve it. It even gives you a command that makes a request that would pass.",
+    "So make a new request, with only the name in your scope.",
+    "Ask again. This time every rule passes, and you get a two-oh-one with your certificate. The pem field is your certificate, and chain pem holds the issuing CA to serve along with it. The certadillo command line can do all of this in one step.",
+    "List your certificates. Your app's key sees only your app's certificates, never anyone else's.",
+    "To renew, make a new key pair. Certadillo refuses a renewal that reuses the old key.",
+    "Send the renewal. You get a new certificate, and the old one is marked superseded. In production, run certadillo cert renew-if-due from a timer, and renewal takes care of itself.",
+    "That's the track. You can read a refusal and know who fixes it, your key stays on your host, and renewal runs on a timer with a new key each time. Try it yourself with the app team script in docs, learn, scripts."
+  ]
+}
