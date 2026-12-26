@@ -54,7 +54,7 @@ read -r KID HMAC < <(curl -sf -X POST "${A[@]}" "$S/api/v1/apps/1/acme-eab" | py
 CB=(--config-dir "$WORK/cb" --work-dir "$WORK/cb" --logs-dir "$WORK/cb" --server "$S/acme/directory" --non-interactive)
 DNS01=(--manual --preferred-challenges dns --manual-auth-hook "$WORK/auth.sh" --manual-cleanup-hook "$WORK/cleanup.sh")
 certbot certonly "${DNS01[@]}" --agree-tos -m pki@bank.example --key-type ecdsa \
-  --eab-kid "$KID" --eab-hmac-key "$HMAC" -d '*.edge.portal.bank.internal' -d edge.portal.bank.internal \
+  --eab-kid="$KID" --eab-hmac-key="$HMAC" -d '*.edge.portal.bank.internal' -d edge.portal.bank.internal \
   --cert-name edge "${CB[@]}"
 grep -q "_acme-challenge.edge.portal.bank.internal -> NOERROR" "$WORK/dns.log"
 LIVE=$WORK/cb/live/edge
