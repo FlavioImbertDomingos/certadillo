@@ -1480,6 +1480,19 @@ def create_app(settings: Settings | None = None, background: bool = True) -> Fas
                  "labels": a.labels, "first_seen": as_utc(a.first_seen).isoformat(),
                  "resolved_at": as_utc(a.resolved_at).isoformat() if a.resolved_at else None} for a in rows]
 
+    @app.post("/api/v1/alerts/evaluate", tags=["observability"])
+    def alerts_evaluate(p: Platform = Depends(platform), who: Actor = Depends(actor)):
+        """Evaluate alerts now instead of waiting for housekeeping (after a fix, or in a lab).
+        Notifications are sent as housekeeping would send them."""
+        who.require("admin", "operator")
+        from certadillo.alerting.evaluator import reconcile
+        from certadillo.alerting.notifiers import build_global_notifiers
+
+        out = reconcile(p.s, p.settings, p.policies, build_global_notifiers(p.settings))
+        record(p.s, who.name, "alerts.evaluate", "alerts", {k: v for k, v in out.items() if isinstance(v, int)})
+        p.commit()
+        return out
+
     @app.get("/api/v1/alerts/{fingerprint}/triage", tags=["observability"])
     def alert_triage(fingerprint: str, p: Platform = Depends(platform), who: Actor = Depends(actor)):
         """What depends on the alert's certificate or CA, who acts, by when, and drafts of the change."""

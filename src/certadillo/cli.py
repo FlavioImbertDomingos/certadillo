@@ -210,6 +210,40 @@ def integrity_reseal():
 
 
 @main.group()
+def lab():
+    """The learning path's hands-on tracks (docs/learn)."""
+
+
+@lab.command("list")
+def lab_list():
+    from certadillo.lab import TRACKS
+
+    for t in TRACKS.values():
+        click.echo(f"{t.slug:14} {t.minutes:3} min  {t.title} (for {t.who})")
+
+
+@lab.command("run")
+@click.argument("track")
+@click.option("--server", envvar="CERTADILLO_SERVER", required=True)
+@click.option("--admin-key", envvar="ADMIN_KEY", required=True)
+@click.option("--approver-key", envvar="APPROVER_KEY", required=True)
+def lab_run(track, server, admin_key, approver_key):
+    """Run a track against a LAB server (it creates teams, apps and certificates). Never point it at production."""
+    import httpx
+
+    from certadillo.lab import TRACKS, run
+
+    if track not in TRACKS:
+        raise click.ClickException(f"unknown track; one of {', '.join(TRACKS)}")
+    with httpx.Client(base_url=server.rstrip("/"), timeout=30) as http:
+        try:
+            run(http, TRACKS[track], {"admin": admin_key, "approver": approver_key}, log=click.echo)
+        except AssertionError as exc:
+            raise click.ClickException(str(exc)) from None
+    click.echo(f"{track}: every step passed")
+
+
+@main.group()
 def evidence():
     """Audit questions over the inventory and audit trail, and PCI DSS evidence."""
 
