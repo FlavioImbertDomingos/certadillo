@@ -17,6 +17,9 @@ Learning path
   instead of waiting for housekeeping; audited as `alerts.evaluate`.
 
 Fixes
+- The deploy check validates the Helm chart against Kubernetes schemas kept in
+  `deploy/kubeconform-schemas`, so it no longer fails when GitHub's raw file
+  server is unreachable.
 - The certbot command returned with an ACME EAB credential, the guide and the
   interop tests now pass the key as `--eab-hmac-key=VALUE`. About one key in 64
   starts with `-`, and certbot read it as an option and refused to run.
