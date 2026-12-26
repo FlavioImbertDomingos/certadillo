@@ -7,7 +7,10 @@ chart=deploy/helm/certadillo
 k8s=1.31.0
 
 helm lint "$chart"
-validate() { helm template ci "$chart" "$@" | kubeconform -strict -summary -kubernetes-version "$k8s"; }
+# schemas are kept in the repo (deploy/kubeconform-schemas), so a GitHub outage cannot fail this check
+schemas="deploy/kubeconform-schemas/v${k8s}-standalone-strict"
+validate() { helm template ci "$chart" "$@" | kubeconform -strict -summary -kubernetes-version "$k8s" \
+  -schema-location "$schemas/{{.ResourceKind}}{{.KindSuffix}}.json"; }
 validate
 validate --set replicaCount=3,persistence.accessMode=ReadWriteMany --set ingress.enabled=true,ingress.tlsSecret=tls \
   --set networkPolicy.enabled=true --set-string 'policies=profiles: {}' --set env.CERTADILLO_TRACING=otlp \
