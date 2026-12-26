@@ -3,27 +3,35 @@
 Versions follow semantic versioning. Before 1.0, a minor version (0.x.0) adds
 features and may change behaviour; a patch version (0.x.y) only fixes bugs.
 
-## Unreleased
+## 0.3.0 (December 2026)
 
-- Audit evidence: structured queries over certificates and the audit trail,
-  every row citing its record (`certadillo evidence query`, MCP
-  `evidence_query`), and a draft PCI DSS v4.0 4.2.1.1 evidence pack
-  (`certadillo evidence pci`).
-- An optional model (`CERTADILLO_AI_PROVIDER`: `anthropic` or
-  `openai-compatible`, off by default) turns plain-words questions into
-  evidence queries. It is sent the question and the query schema, never
-  records, and calls go through the egress allow-list.
-- Alert triage: for certificate and CA alerts, what depends on it, who acts,
-  by when, and drafts of the change, postable to Slack, Jira or ServiceNow
-  (`certadillo triage`, `GET /api/v1/alerts/{fingerprint}/triage`, MCP
-  `triage_alert`).
-- Policy refusals explained: a 422 keeps its violations and gains plain steps
-  (what, why, the fix, who can make it) and a CSR command that would pass,
-  in the API, the console, `certadillo cert request` and the dry-run check.
+Upgrading: no database migrations in this release. The optional model is off
+until `CERTADILLO_AI_PROVIDER` is set.
+
+AI assistant
 - Owner finder: for an unmanaged certificate, evidence from approved
   domains, related certificates, the scan host, DNS and the ServiceNow CMDB
   ranks the apps it probably belongs to (`certadillo find-owners`,
-  `GET /api/v1/certificates/{id}/owner-candidates`, MCP `find_owner`).
+  `GET /api/v1/certificates/{id}/owner-candidates`, MCP `find_owner`). (#69)
+- Policy refusals explained: a 422 keeps its violations and gains plain steps
+  (what, why, the fix, who can make it) and a CSR command that would pass, in
+  the API, the console, `certadillo cert request` and the dry-run check. (#70)
+- Alert triage: for certificate and CA alerts, what depends on it, who acts,
+  by when, and drafts of the change, postable to Slack, Jira or ServiceNow
+  (`certadillo triage`, `GET /api/v1/alerts/{fingerprint}/triage`, MCP
+  `triage_alert`). (#70)
+- Audit evidence: structured queries over certificates and the audit trail,
+  every row citing its record (`certadillo evidence query`, MCP
+  `evidence_query`), and a draft PCI DSS v4.0 4.2.1.1 evidence pack
+  (`certadillo evidence pci`). (#71)
+- An optional model (`CERTADILLO_AI_PROVIDER`: `anthropic` or
+  `openai-compatible`, off by default) turns plain-words questions into
+  evidence queries. It is sent the question and the query schema, never
+  records, and calls go through the egress allow-list. (#71)
+
+Housekeeping
+- `*.bundle` files are ignored; 15 local git bundles committed by mistake
+  were removed. (#72, #73)
 
 ## 0.2.0 (December 2026)
 
