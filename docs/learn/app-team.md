@@ -4,7 +4,7 @@ For app teams. About 30 minutes.
 
 You own a service that needs TLS. Your PKI team has onboarded your app and given you a key. You will ask for a certificate, read a refusal and fix it, then renew.
 
-Every command below is run by `tests/test_learning_path.py` against a real Certadillo, so it works as written. To follow along, start the lab ([setup](00-lab.md)) and run each step, or run the whole track with `certadillo lab run app-team --server $S`.
+Every command below is run by `tests/test_learning_path.py` against a real Certadillo, so it works as written. Start the lab ([setup](00-lab.md)), load the helper with `source docs/learn/lab.sh`, and run each step; or run the whole track with `bash docs/learn/scripts/app-team.sh`.
 
 ## Before you start
 
@@ -31,8 +31,16 @@ openssl req -new -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -keyout bad.
 Certadillo checks every name against your app's scope.
 
 ```bash
+api -k "$APP_KEY" -e 422 POST /api/v1/certificates csr_pem=@bad.csr
+```
+
+<details><summary>Without the helper</summary>
+
+```bash
 curl -s -H "X-API-Key: $APP_KEY" -X POST -H 'Content-Type: application/json' -d "$(jq -n --rawfile csr_bad bad.csr '{"csr_pem": $csr_bad}')" $S/api/v1/certificates
 ```
+
+</details>
 
 Expect `422`. Look at `explanation.steps`: what is wrong, why, the fix, and who can make it; `explanation.csr_command`: a CSR that would pass.
 
@@ -49,8 +57,17 @@ openssl req -new -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -keyout ok.k
 This time every rule passes.
 
 ```bash
+api -k "$APP_KEY" -e 201 POST /api/v1/certificates csr_pem=@ok.csr
+keep CERT_ID '.id'
+```
+
+<details><summary>Without the helper</summary>
+
+```bash
 curl -s -H "X-API-Key: $APP_KEY" -X POST -H 'Content-Type: application/json' -d "$(jq -n --rawfile csr_ok ok.csr '{"csr_pem": $csr_ok}')" $S/api/v1/certificates
 ```
+
+</details>
 
 With the CLI:
 
@@ -59,15 +76,22 @@ certadillo cert request --cn auth.cards.lab.internal --san auth.cards.lab.intern
 ```
 
 Expect `201`. Look at `pem` is your certificate and `chain_pem` the intermediates to serve with it.
-Keep `id` as `$CERT_ID`.
 
 ### 5. See your certificates
 
 An app key sees only its own app's certificates.
 
 ```bash
+api -k "$APP_KEY" GET /api/v1/certificates
+```
+
+<details><summary>Without the helper</summary>
+
+```bash
 curl -s -H "X-API-Key: $APP_KEY" $S/api/v1/certificates
 ```
+
+</details>
 
 Expect `200`.
 
@@ -84,8 +108,16 @@ openssl req -new -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -keyout rene
 The old certificate is marked superseded once the new one is issued.
 
 ```bash
+api -k "$APP_KEY" -e 201 POST /api/v1/certificates/$CERT_ID/renew csr_pem=@renew.csr
+```
+
+<details><summary>Without the helper</summary>
+
+```bash
 curl -s -H "X-API-Key: $APP_KEY" -X POST -H 'Content-Type: application/json' -d "$(jq -n --rawfile csr_renew renew.csr '{"csr_pem": $csr_renew}')" $S/api/v1/certificates/$CERT_ID/renew
 ```
+
+</details>
 
 With the CLI:
 

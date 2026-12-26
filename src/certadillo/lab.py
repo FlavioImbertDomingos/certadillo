@@ -264,7 +264,7 @@ TRACKS = {t.slug: t for t in (APP_TEAM, PKI_ADMIN, APPROVER, AUDITOR, ASSISTANT)
 def _local(step: Step, v: dict) -> None:
     from cryptography import x509
     from cryptography.hazmat.primitives import hashes, serialization
-    from cryptography.hazmat.primitives.asymmetric import ec, rsa
+    from cryptography.hazmat.primitives.asymmetric import ec
 
     a = step.local_args
     if step.local == "csr":
@@ -276,15 +276,24 @@ def _local(step: Step, v: dict) -> None:
                .sign(key, hashes.SHA256()))
         v[a["var"]] = csr.public_bytes(serialization.Encoding.PEM).decode()
     elif step.local == "found_cert":
-        key = rsa.generate_private_key(65537, a["rsa"]) if a.get("rsa") else ec.generate_private_key(ec.SECP256R1())
-        name = x509.Name([x509.NameAttribute(x509.NameOID.COMMON_NAME, a["cn"])])
-        now = datetime.now(timezone.utc)
-        cert = (x509.CertificateBuilder().subject_name(name).issuer_name(name).public_key(key.public_key())
-                .serial_number(x509.random_serial_number()).not_valid_before(now - timedelta(days=30))
-                .not_valid_after(now + timedelta(days=a.get("days", 60)))
-                .add_extension(x509.SubjectAlternativeName([x509.DNSName(a["cn"])]), critical=False)
-                .sign(key, hashes.SHA256()))
-        v[a["var"]] = cert.public_bytes(serialization.Encoding.PEM).decode()
+        v[a["var"]] = found_cert(a["cn"], a.get("days", 60), a.get("rsa"))
+
+
+def found_cert(cn: str, days_left: int = 60, rsa_bits: int | None = None) -> str:
+    """A self-signed server certificate issued 30 days ago, standing in for one found on a server."""
+    from cryptography import x509
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import ec, rsa
+
+    key = rsa.generate_private_key(65537, rsa_bits) if rsa_bits else ec.generate_private_key(ec.SECP256R1())
+    name = x509.Name([x509.NameAttribute(x509.NameOID.COMMON_NAME, cn)])
+    now = datetime.now(timezone.utc)
+    cert = (x509.CertificateBuilder().subject_name(name).issuer_name(name).public_key(key.public_key())
+            .serial_number(x509.random_serial_number()).not_valid_before(now - timedelta(days=30))
+            .not_valid_after(now + timedelta(days=days_left))
+            .add_extension(x509.SubjectAlternativeName([x509.DNSName(cn)]), critical=False)
+            .sign(key, hashes.SHA256()))
+    return cert.public_bytes(serialization.Encoding.PEM).decode()
 
 
 def _sub(value: Any, v: dict) -> Any:
@@ -377,23 +386,106 @@ def _curl(step: Step) -> str:
     return cmd
 
 
+def _file(var: str) -> str:
+    """The file a local step writes: csr_bad -> bad.csr, found_pem -> found.pem."""
+    return var.replace("csr_", "") + ".csr" if var.startswith("csr") else var.replace("_pem", ".pem")
+
+
 def _local_md(step: Step) -> str:
     a = step.local_args
     if step.local == "csr":
         names = a["names"]
-        out = a["var"].replace("csr_", "")
+        out = _file(a["var"])[:-4]
         return (f"openssl req -new -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -keyout {out}.key "
                 f"-out {out}.csr -subj \"/CN={names[0]}\" "
                 f"-addext \"subjectAltName={','.join('DNS:' + n for n in names)}\"")
-    return (f"# {a['var'].replace('_pem', '.pem')}: a certificate for {a['cn']} found on a server "
-            f"(the lab script makes one)")
+    rsa = f" --rsa {a['rsa']}" if a.get("rsa") else ""
+    return (f"# stands in for a certificate found on a server, issued 30 days ago\n"
+            f"certadillo lab cert --cn {a['cn']} --days-left {a.get('days', 60)}{rsa} --out {_file(a['var'])}")
+
+
+def _shvar(text: str) -> str:
+    return re.sub(r"\$\{(\w+)\}", lambda m: "$" + m.group(1).upper(), text)
+
+
+def _api(step: Step) -> str:
+    """The step as a command for docs/learn/lab.sh."""
+    parts = ["api"]
+    if step.key != "admin":
+        parts += ["-k", f'"{KEYS[step.key]}"']
+    exp = step.expect if isinstance(step.expect, int) else step.expect[0]
+    if exp != 200:
+        parts += ["-e", str(exp)]
+    path = _shvar(step.path)
+    parts += [step.method, f'"{path}"' if "?" in path else path]
+    for name, value in (step.body or {}).items():
+        m = re.fullmatch(r"\$\{(\w+)\}", value) if isinstance(value, str) else None
+        if m and (m.group(1).startswith("csr") or m.group(1).endswith("_pem")):
+            parts.append(f"{name}=@{_file(m.group(1))}")
+        elif m:
+            parts.append(f"{name}:=${m.group(1).upper()}")
+        elif isinstance(value, str):
+            parts.append(f'{name}="{_shvar(value)}"' if (" " in value or "$" in value or "'" in value)
+                         else f"{name}={value}")
+        else:
+            js = re.sub(r'"\$\{(\w+)\}"', lambda mm: "$" + mm.group(1).upper(), json.dumps(value))
+            if "$" in js:
+                parts.append(f'{name}:="{js.replace(chr(34), chr(92) + chr(34))}"')
+            else:
+                parts.append(f"{name}:='{js}'")
+    return " ".join(parts)
+
+
+def _jq(path: str) -> str:
+    out = ""
+    for part in path.split("."):
+        if "=" in part:
+            k, v = part.split("=", 1)
+            out += f'[] | select(.{k}=="{v}")'
+        elif part.isdigit():
+            out += f"[{part}]"
+        else:
+            out += f".{part}" if out else f".{part}"
+    return out if out.startswith(".") else "." + out
+
+
+def _keeps(step: Step) -> list[str]:
+    return [f"keep {var.upper()} '{_jq(path)}'" for var, path in step.capture.items()]
+
+
+def script(track: Track) -> str:
+    """docs/learn/scripts/<track>.sh: the whole track, step by step."""
+    lines = ["#!/usr/bin/env bash", f"# {track.title} ({track.who}, about {track.minutes} minutes).",
+             f"# Generated from src/certadillo/lab.py; the page is docs/learn/{track.slug}.md.",
+             "# Run it against a LAB server, never production:",
+             "#   export S=http://localhost:8080 ADMIN_KEY=... APPROVER_KEY=...",
+             f"#   bash docs/learn/scripts/{track.slug}.sh     (LAB_AUTO=1 runs it without pauses)",
+             "set -euo pipefail", 'source "$(dirname "$0")/../lab.sh"',
+             'cd "${LAB_WORK:-$(mktemp -d)}"', 'echo "files go to $PWD"', ""]
+    if track.setup:
+        lines += ['echo "== Before you start (done for you)"']
+        for st in track.setup:
+            lines += [f"# {st.title}", _local_md(st) if st.local else _api(st) + " >/dev/null"]
+            lines += _keeps(st)
+        lines.append("")
+    for i, st in enumerate(track.steps, 1):
+        lines.append(f"step {_q(f'{i}. {st.title}')} {_q(st.why)}")
+        lines.append(_local_md(st) if st.local else _api(st))
+        lines += _keeps(st)
+        lines.append("")
+    lines += [f'echo; echo "{track.slug}: every step passed"', ""]
+    return "\n".join(lines)
+
+
+def _q(text: str) -> str:
+    return "'" + text.replace("'", "'\\''") + "'"
 
 
 def render(track: Track) -> str:
     lines = [f"# {track.title}", "", f"For {track.who}. About {track.minutes} minutes.", "", track.intro, "",
              "Every command below is run by `tests/test_learning_path.py` against a real Certadillo, so it works "
-             "as written. To follow along, start the lab ([setup](00-lab.md)) and run each step, or run the "
-             f"whole track with `certadillo lab run {track.slug} --server $S`.", ""]
+             "as written. Start the lab ([setup](00-lab.md)), load the helper with `source docs/learn/lab.sh`, "
+             f"and run each step; or run the whole track with `bash docs/learn/scripts/{track.slug}.sh`.", ""]
     var_steps = [s for s in track.setup + track.steps if s.capture]
     if track.setup:
         lines += ["## Before you start", "",
@@ -406,14 +498,15 @@ def render(track: Track) -> str:
         lines += [f"### {i}. {s.title}", ""]
         if s.why:
             lines += [s.why, ""]
-        lines += ["```bash", _local_md(s) if s.local else _curl(s), "```", ""]
+        lines += ["```bash", _local_md(s) if s.local else _api(s), *_keeps(s), "```", ""]
+        if not s.local:
+            lines += ["<details><summary>Without the helper</summary>", "", "```bash", _curl(s), "```", "",
+                      "</details>", ""]
         if s.cli:
             lines += ["With the CLI:", "", "```bash", s.cli, "```", ""]
         if not s.local:
             exp = s.expect if isinstance(s.expect, int) else s.expect[0]
             lines.append(f"Expect `{exp}`." + (f" Look at {s.shows}" if s.shows else ""))
-            for var, path in s.capture.items():
-                lines.append(f"Keep `{path}` as `${var.upper()}`.")
             lines.append("")
     lines += ["## Check yourself", ""] + [f"- [ ] {c}" for c in track.checklist] + [""]
     _ = var_steps
