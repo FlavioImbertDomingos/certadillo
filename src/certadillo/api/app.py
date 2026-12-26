@@ -798,8 +798,8 @@ def create_app(settings: Settings | None = None, background: bool = True) -> Fas
         cred = p.mint_acme_eab(who, app_id)
         p.commit()
         server = str(request.base_url).rstrip("/") + "/acme/directory"
-        cred["example"] = (f"certbot certonly --server {server} --eab-kid {cred['kid']} "
-                           f"--eab-hmac-key {cred['hmac_key']} -d <name>")
+        cred["example"] = (f"certbot certonly --server {server} --eab-kid={cred['kid']} "
+                           f"--eab-hmac-key={cred['hmac_key']} -d <name>")
         return cred
 
     @app.post("/api/v1/apps/{app_id}/scep-challenge", status_code=201, tags=["onboarding"])

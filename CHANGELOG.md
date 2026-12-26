@@ -16,6 +16,11 @@ Learning path
 - `POST /api/v1/alerts/evaluate` (admin, operator) evaluates alerts now
   instead of waiting for housekeeping; audited as `alerts.evaluate`.
 
+Fixes
+- The certbot command returned with an ACME EAB credential, the guide and the
+  interop tests now pass the key as `--eab-hmac-key=VALUE`. About one key in 64
+  starts with `-`, and certbot read it as an option and refused to run.
+
 ## 0.3.0 (December 2026)
 
 Upgrading: no database migrations in this release. The optional model is off

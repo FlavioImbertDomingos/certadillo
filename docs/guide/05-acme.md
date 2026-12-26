@@ -41,7 +41,7 @@ curl -s -H "X-API-Key: $ADMIN_KEY" -X POST $S/api/v1/apps/1/acme-eab
 ```json
 {"kid": "eab_ea1ae05c6517f939",
  "hmac_key": "oh7sIaV_ZUzExOL24qDutXJfRwAHF4OL1X-ZjiXUWO8",
- "example": "certbot certonly --server https://pki.bank.internal/acme/directory --eab-kid eab_ea1ae05c6517f939 --eab-hmac-key oh7s... -d <name>"}
+ "example": "certbot certonly --server https://pki.bank.internal/acme/directory --eab-kid=eab_ea1ae05c6517f939 --eab-hmac-key=oh7s... -d <name>"}
 ```
 
 The credential works once: the first account registered with it keeps it.
@@ -53,7 +53,7 @@ Tested with `scripts/interop-certbot.sh` (issue, OCSP check, revoke, CRL check).
 ```bash
 certbot certonly --standalone \
   --server https://pki.bank.internal/acme/directory \
-  --eab-kid eab_ea1ae05c6517f939 --eab-hmac-key oh7sIaV_ZUzExOL24qDutXJfRwAHF4OL1X-ZjiXUWO8 \
+  --eab-kid=eab_ea1ae05c6517f939 --eab-hmac-key=oh7sIaV_ZUzExOL24qDutXJfRwAHF4OL1X-ZjiXUWO8 \
   -m web-team@bank.example --agree-tos --key-type ecdsa \
   -d www.portal.bank.internal -d api.portal.bank.internal
 ```
@@ -82,7 +82,7 @@ certbot with manual hooks, as run by `scripts/interop-acme-dns.sh`:
 ```bash
 certbot certonly --manual --preferred-challenges dns \
   --manual-auth-hook /usr/local/bin/dns-add.sh --manual-cleanup-hook /usr/local/bin/dns-del.sh \
-  --server https://pki.bank.internal/acme/directory --eab-kid <kid> --eab-hmac-key <hmac_key> \
+  --server https://pki.bank.internal/acme/directory --eab-kid=<kid> --eab-hmac-key=<hmac_key> \
   -d '*.edge.portal.bank.internal' -d edge.portal.bank.internal
 ```
 

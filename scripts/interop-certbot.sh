@@ -27,7 +27,7 @@ read -r KID HMAC < <(curl -sf -X POST "${A[@]}" "$S/api/v1/apps/1/acme-eab" | py
 
 CB=(--config-dir "$WORK/cb" --work-dir "$WORK/cb" --logs-dir "$WORK/cb" --server "$S/acme/directory" --non-interactive)
 certbot certonly --standalone --agree-tos -m pki@bank.example --key-type ecdsa \
-  --eab-kid "$KID" --eab-hmac-key "$HMAC" -d "${NAMES[0]}" -d "${NAMES[1]}" "${CB[@]}"
+  --eab-kid="$KID" --eab-hmac-key="$HMAC" -d "${NAMES[0]}" -d "${NAMES[1]}" "${CB[@]}"
 
 LIVE=$WORK/cb/live/${NAMES[0]}
 curl -sf "$S/pki/ca/root-ca.pem" > "$WORK/root.pem"
