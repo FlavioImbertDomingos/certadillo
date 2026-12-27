@@ -2,6 +2,8 @@
 
 For auditors and compliance. About 30 minutes.
 
+Watch it first: [the video](https://github.com/FlavioImbertDomingos/certadillo/releases/download/v0.4.0/certadillo-auditor.mp4) (also in [training-videos](../../training-videos/certadillo-auditor.mp4)).
+
 You need evidence, not screenshots. Every answer here cites the record it came from.
 
 Every command below is run by `tests/test_learning_path.py` against a real Certadillo, so it works as written. Start the lab ([setup](00-lab.md)), load the helper with `source docs/learn/lab.sh`, and run each step; or run the whole track with `bash docs/learn/scripts/auditor.sh`.

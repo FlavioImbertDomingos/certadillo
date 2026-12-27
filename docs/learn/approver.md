@@ -2,6 +2,8 @@
 
 For approvers and security leads. About 30 minutes.
 
+Watch it first: [the video](https://github.com/FlavioImbertDomingos/certadillo/releases/download/v0.4.0/certadillo-approver.mp4) (also in [training-videos](../../training-videos/certadillo-approver.mp4)).
+
 You are the second person. You will decide requests, read an alert's write-up, and run a break-glass drill.
 
 Every command below is run by `tests/test_learning_path.py` against a real Certadillo, so it works as written. Start the lab ([setup](00-lab.md)), load the helper with `source docs/learn/lab.sh`, and run each step; or run the whole track with `bash docs/learn/scripts/approver.sh`.
