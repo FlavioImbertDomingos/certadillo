@@ -1,0 +1,12 @@
+{
+  "track": "ai-assistant",
+  "scenes": [
+    "This is the AI assistant track. An AI agent can help you run Certadillo, safely. It gets its own key, it can read and propose, and a person decides every change.",
+    "Create the agent's key, with the role assistant. Like any key, it is shown once, so store it in your vault. Never give an agent a person's key.",
+    "Check what the key cannot do. The agent tries to create a team, and Certadillo refuses: an assistant key can read and propose, nothing else. The refusal is audited too.",
+    "Now let it help. There is a certificate nobody owns. The agent asks Certadillo for its likely owners, and gets the same evidence a person would see.",
+    "It proposes the owner, with its reasoning and evidence. Nothing changes yet: the proposal becomes an approval request.",
+    "A person decides. The approver sees the agent's reasoning, clearly marked as the agent's, checks the evidence, and approves.",
+    "That's the track. The agent has its own key, its proposals wait for a person, and you can stop it any time, by deactivating its key or switching the assistant off. Try it yourself with the AI assistant script in docs, learn, scripts."
+  ]
+}

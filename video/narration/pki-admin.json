@@ -1,0 +1,20 @@
+{
+  "track": "pki-admin",
+  "scenes": [
+    "This is the PKI admin track. You run Certadillo for your organization. In this track you check the CA hierarchy and its rollover plan, onboard a production app with a second person's approval, take a certificate found on the network under management, and look at what needs your attention.",
+    "Start with the CA hierarchy. You see the root and the issuing CA, where each key lives, and when each one expires.",
+    "Every CA needs someone who acts when it needs attention. Name the PKI team as the owner of the issuing CA, so its expiry alerts reach them by name.",
+    "Now the rollover plan. For each issuing CA it shows when its successor will be asked for, and when the successor takes over. Here the state is ok, and the changeover is years away.",
+    "Next, onboard a production app. First its team, which receives the alerts for the app's certificates.",
+    "Then the app itself, payments, in production, allowed to use names under payments dot lab dot internal, and marked as P C I. A production app does not go live on one person's say: its status is pending approval.",
+    "Look at the pending approvals. The onboarding request waits there, with who asked for it.",
+    "Approve it, using the approver's key. The person who asked cannot approve their own request, and the comment, here a change number, stays in the audit trail.",
+    "Now a certificate found on a server, one that Certadillo did not issue. In a real estate, discovery finds these. In the lab, a command makes a stand-in.",
+    "Import it, with the address where it was found. It arrives with no owner, and with a finding: its key is quantum-vulnerable.",
+    "Ask Certadillo who probably owns it. It ranks the apps, with the evidence for each. The name is in the payments app's approved domains, so payments comes first.",
+    "Assign it. From now on its alerts go to the payments team.",
+    "Alerts are normally evaluated on a schedule. Run the evaluation now.",
+    "And look at what needs attention. Right now nothing is firing. When something is, each alert says who acts, and by when.",
+    "That's the track. Each CA has an owner and a rollover plan, production onboarding takes two people, found certificates get an owner, and you know where alerts go. Try it yourself with the P K I admin script in docs, learn, scripts."
+  ]
+}

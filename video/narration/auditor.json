@@ -1,0 +1,12 @@
+{
+  "track": "auditor",
+  "scenes": [
+    "This is the auditor track. You need evidence, not screenshots. Every answer in this track cites the record it came from, so an assessor can check it.",
+    "First, check that the audit trail is intact. Every event is chained to the one before it with a hash, so a changed or deleted event breaks the chain. Here it verifies.",
+    "Now ask a question. Which RSA 2048 certificates are in production that Certadillo did not issue? The answer lists each one, with a citation, like certificate one.",
+    "Ask another: who approved what for the cards core app? Each request, approval and rejection comes back with who did it, when, and the audit event behind it.",
+    "Then build the P C I D S S four two one one evidence pack. It is a draft, for a person to review, and it lists the gaps first, so you fix them before an assessor sees them.",
+    "And download the four two one one inventory as a spreadsheet: every certificate, its key, its owner, and whether it protects card data.",
+    "That's the track. The audit chain verifies, every answer cites its records, and the P C I pack's gaps get fixed before the assessment. Try it yourself with the auditor script in docs, learn, scripts."
+  ]
+}
