@@ -2,6 +2,8 @@
 
 For PKI administrators. About 20 minutes.
 
+Watch it first: [the video](https://github.com/FlavioImbertDomingos/certadillo/releases/download/v0.4.0/certadillo-ai-assistant.mp4) (also in [training-videos](../../training-videos/certadillo-ai-assistant.mp4)).
+
 An AI agent gets its own key. It can read and propose; a person decides every change.
 
 Every command below is run by `tests/test_learning_path.py` against a real Certadillo, so it works as written. Start the lab ([setup](00-lab.md)), load the helper with `source docs/learn/lab.sh`, and run each step; or run the whole track with `bash docs/learn/scripts/ai-assistant.sh`.

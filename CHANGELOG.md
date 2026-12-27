@@ -5,6 +5,11 @@ features and may change behaviour; a patch version (0.x.y) only fixes bugs.
 
 ## Unreleased
 
+Training videos
+- `training-videos/`: a narrated video for each learning-path track, also
+  attached to the v0.4.0 release. Each track page and the learning path index
+  link to its video.
+
 Learning path
 - `docs/learn/lab.sh`: a helper to `source` once, so each step is a short
   `api POST /path field=value` command instead of a long curl and jq line.

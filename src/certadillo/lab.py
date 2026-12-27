@@ -482,7 +482,10 @@ def _q(text: str) -> str:
 
 
 def render(track: Track) -> str:
-    lines = [f"# {track.title}", "", f"For {track.who}. About {track.minutes} minutes.", "", track.intro, "",
+    video = f"{RELEASE_VIDEOS}/certadillo-{track.slug}.mp4"
+    lines = [f"# {track.title}", "", f"For {track.who}. About {track.minutes} minutes.", "",
+             f"Watch it first: [the video]({video}) (also in "
+             f"[training-videos](../../training-videos/certadillo-{track.slug}.mp4)).", "", track.intro, "",
              "Every command below is run by `tests/test_learning_path.py` against a real Certadillo, so it works "
              "as written. Start the lab ([setup](00-lab.md)), load the helper with `source docs/learn/lab.sh`, "
              f"and run each step; or run the whole track with `bash docs/learn/scripts/{track.slug}.sh`.", ""]
@@ -513,13 +516,17 @@ def render(track: Track) -> str:
     return "\n".join(lines)
 
 
+RELEASE_VIDEOS = "https://github.com/FlavioImbertDomingos/certadillo/releases/download/v0.4.0"
+
+
 def index() -> str:
     lines = ["# Learning path", "",
              "Five tracks, one per role. Each is a short hands-on lab against a Certadillo you run yourself, with "
              "the reason for every step. Start with the one for your role; the PKI admin track is the longest.", "",
-             "| Track | For | Time |", "| --- | --- | --- |"]
+             "| Track | For | Time | Video |", "| --- | --- | --- | --- |"]
     for t in TRACKS.values():
-        lines.append(f"| [{t.title}]({t.slug}.md) | {t.who} | {t.minutes} min |")
+        lines.append(f"| [{t.title}]({t.slug}.md) | {t.who} | {t.minutes} min | "
+                     f"[watch]({RELEASE_VIDEOS}/certadillo-{t.slug}.mp4) |")
     lines += ["", "Start with the [lab setup](00-lab.md). The reference pages in [the guide](../guide/README.md) "
                   "explain each feature in full.", ""]
     return "\n".join(lines)

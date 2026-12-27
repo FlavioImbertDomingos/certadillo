@@ -2,6 +2,8 @@
 
 For PKI administrators. About 90 minutes.
 
+Watch it first: [the video](https://github.com/FlavioImbertDomingos/certadillo/releases/download/v0.4.0/certadillo-pki-admin.mp4) (also in [training-videos](../../training-videos/certadillo-pki-admin.mp4)).
+
 You run Certadillo for the organization. You will check the CA hierarchy, onboard a production app with a second person's approval, bring a certificate found on the network under management, and look at what needs attention.
 
 Every command below is run by `tests/test_learning_path.py` against a real Certadillo, so it works as written. Start the lab ([setup](00-lab.md)), load the helper with `source docs/learn/lab.sh`, and run each step; or run the whole track with `bash docs/learn/scripts/pki-admin.sh`.

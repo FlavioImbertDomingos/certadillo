@@ -2,6 +2,8 @@
 
 For app teams. About 30 minutes.
 
+Watch it first: [the video](https://github.com/FlavioImbertDomingos/certadillo/releases/download/v0.4.0/certadillo-app-team.mp4) (also in [training-videos](../../training-videos/certadillo-app-team.mp4)).
+
 You own a service that needs TLS. Your PKI team has onboarded your app and given you a key. You will ask for a certificate, read a refusal and fix it, then renew.
 
 Every command below is run by `tests/test_learning_path.py` against a real Certadillo, so it works as written. Start the lab ([setup](00-lab.md)), load the helper with `source docs/learn/lab.sh`, and run each step; or run the whole track with `bash docs/learn/scripts/app-team.sh`.
