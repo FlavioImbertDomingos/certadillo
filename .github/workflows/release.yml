@@ -3,7 +3,9 @@ name: release
 # On a version tag: build the image from the hash-pinned lock, push it to GHCR,
 # and sign it with Sigstore keyless signing (no long-lived key: the signature
 # is bound to this workflow's GitHub OIDC identity and logged in Rekor). The
-# CycloneDX SBOM is attached as a signed attestation.
+# CycloneDX SBOM is attached as a signed attestation. The guide job builds the
+# user guide PDF and attaches it to the GitHub release (creating the release,
+# with the version's CHANGELOG section as notes, if it does not exist yet).
 #
 # Verify before deploying:
 #   cosign verify ghcr.io/flavioimbertdomingos/certadillo:v0.2.0 \
@@ -75,3 +77,30 @@ jobs:
         with:
           name: sbom-${{ github.ref_name }}
           path: sbom.cdx.json
+
+  guide:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write   # create the release and upload the PDF
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Pango and fonts for WeasyPrint
+        run: sudo apt-get update -q && sudo apt-get install -yq libpango-1.0-0 libpangoft2-1.0-0 fonts-inter fonts-dejavu-core
+      - run: pip install "weasyprint==70.0" "markdown==3.11.4"
+      - name: Build the guide
+        run: python scripts/build_pdf.py --out "certadillo-guide-${GITHUB_REF_NAME}.pdf"
+      - name: Attach it to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            awk -v v="${TAG#v}" '$0 ~ "^## "v" " {f=1; next} /^## /{f=0} f' CHANGELOG.md > notes.md
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --title "Certadillo ${TAG#v}" --notes-file notes.md
+          fi
+          gh release upload "$TAG" "certadillo-guide-${TAG}.pdf" --repo "$GITHUB_REPOSITORY" --clobber

@@ -151,6 +151,8 @@ docs/            architecture, runbook, security model, HSM guide, roadmap, stan
 ## Documentation
 
 - [User guide](docs/guide/README.md): onboarding and every protocol with copy-paste examples
+- [Learning path](docs/learn/README.md): a hands-on track for each role, each with a short narrated [training video](training-videos/README.md)
+- The user guide as one PDF, with the learning path first: attached to each [GitHub release](https://github.com/FlavioImbertDomingos/certadillo/releases) as `certadillo-guide-<version>.pdf`; build it yourself with `python scripts/build_pdf.py`
 - [Knowledge base](https://certadillo.com/kb/) with interactive 3D walkthroughs (ACME, dns-01 and ARI campaigns, EST behind a load balancer, EST and SCEP devices, CMP, Windows and AD CS, OCSP and CRL, push provisioning, the policy tree, a public ACME CA upstream, agent, cloud and CT discovery, tamper-evident audit shipping, platform tour): also served at `/kb` by any running server; rebuild it with `python scripts/build_kb.py`
 
 ![3D SCEP walkthrough in the knowledge base](docs/screenshots/kb-scep-3d.png)

@@ -4,6 +4,8 @@ This guide covers everything a platform team or an application team needs to run
 
 The same pages, plus interactive 3D walkthroughs of each protocol, are served by a running Certadillo at `/kb`.
 
+The whole guide, with the learning path first, is also one PDF: `certadillo-guide-<version>.pdf` on each [GitHub release](https://github.com/FlavioImbertDomingos/certadillo/releases), or `python scripts/build_pdf.py`.
+
 ## Start here
 
 | If you are | Read |
