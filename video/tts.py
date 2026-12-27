@@ -27,13 +27,14 @@ HERE = Path(__file__).resolve().parent
 
 
 def call(method: str, path: str, key: str, body: dict | None = None) -> bytes:
-    req = urllib.request.Request(API + path, method=method, headers={"xi-api-key": key, "Accept": "*/*"})
+    # API is a fixed https URL, so urlopen never sees file: or other schemes
+    req = urllib.request.Request(API + path, method=method, headers={"xi-api-key": key, "Accept": "*/*"})  # noqa: S310
     data = None
     if body is not None:
         data = json.dumps(body).encode()
         req.add_header("Content-Type", "application/json")
     try:
-        with urllib.request.urlopen(req, data, timeout=120) as r:
+        with urllib.request.urlopen(req, data, timeout=120) as r:  # noqa: S310
             return r.read()
     except urllib.error.HTTPError as e:
         sys.exit(f"ElevenLabs answered {e.code}: {e.read().decode(errors='replace')[:500]}")
