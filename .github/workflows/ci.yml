@@ -48,6 +48,9 @@ jobs:
         run: |
           set -o pipefail
           pytest -rfE --tb=short 2>&1 | tee /tmp/pytest.txt
+      - name: Agent evaluation on recorded answers
+        # docs/guide/33-agent-evaluation.md; the results table goes into the job summary
+        run: certadillo eval run --replay tests/eval/recordings/reference.json --summary "$GITHUB_STEP_SUMMARY"
       - name: Report failed tests
         if: failure()
         run: |

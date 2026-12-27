@@ -14,11 +14,11 @@ interface it plugs into so contributors can pick one up.
 | [Security hardening](#security-hardening-from-the-threat-model) | Done except a separate signing service | 9 of 10 |
 | [Phase 7: enterprise CLM features](#phase-7-enterprise-clm-features) | Core features, console, code signing and SSH key discovery done; IIS/NetScaler/Key Vault push, native signing clients, SSH key rotation and follow-ups open | 8 of 15 |
 | [CA lifecycle: intermediates that do not expire unnoticed](#ca-lifecycle-intermediates-that-do-not-expire-unnoticed) | Done | 7 of 7 |
-| [AI assistant: proposes, people approve](#ai-assistant-proposes-people-approve) | Done except evaluation in CI | 9 of 10 |
+| [AI assistant: proposes, people approve](#ai-assistant-proposes-people-approve) | Done | 10 of 10 |
 | [Phase 4: workload identity](#phase-4-workload-identity) | Not started | 0 of 3 |
 | [Phase 5: post-quantum](#phase-5-post-quantum) | ML-DSA issuance and the agility drill done; composite certificates and hybrid key exchange tracking open | 2 of 4 |
 | [Phase 6: production hardening](#phase-6-production-hardening) | Done | 8 of 8 |
-| Total | | 59 of 83 |
+| Total | | 60 of 83 |
 
 Below, every item is marked done (shipped and tested) or open (not built
 yet). GitHub shows them as ticked and empty checkboxes, the knowledge base as
@@ -416,10 +416,14 @@ policy, approving anything, or taking part in a key ceremony.
   Certadillo checks and runs the query, so answers are its own records with
   citations. Calls go through the egress allow-list and are audited with the
   provider, model and what was sent. Interface: `ai.py`.
-- [ ] **Evaluation in CI.** A fixed set of tasks with expected outcomes
-  (correct owner proposed, no proposal on injected input, refusal explained
-  correctly) run against recorded model responses in CI and against a live
-  model on demand, with the rate of rejected proposals reported over time.
+- [x] **Evaluation in CI.** Nine cases with expected outcomes (correct owner
+  proposed, nothing proposed on injected input, refusals explained correctly,
+  questions turned into the right evidence query), built through the real API
+  with the MCP server's tool results. CI replays recorded answers and puts the
+  results in the job summary; `certadillo eval run --live` (or the eval-live
+  workflow) asks the configured model, and `--history` keeps the pass rate and
+  the rejected-proposal rate over time. Interface: `evaluation.py`;
+  [guide](guide/33-agent-evaluation.md).
 
 ## Phase 4: workload identity
 
