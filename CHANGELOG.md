@@ -5,6 +5,17 @@ features and may change behaviour; a patch version (0.x.y) only fixes bugs.
 
 ## Unreleased
 
+AI assistant
+- `certadillo eval`: nine cases that check an AI agent's decisions (the right
+  owner, nothing done on injected text, refusals explained correctly,
+  questions turned into the right evidence query), scored through the real
+  API and the proposals service. CI replays recorded answers and adds the
+  results to the job summary; `--live` asks the configured model, `--record`
+  saves its answers and `--history` follows the pass rate and the
+  rejected-proposal rate over time. On GitHub, the eval-live workflow runs it
+  on demand. See docs/guide/33-agent-evaluation.md. This completes the AI
+  assistant section of the roadmap.
+
 Documentation
 - The user guide as one PDF: a cover, contents, the first pages, the
   learning path with a link to each track's video, every reference page and

@@ -209,6 +209,77 @@ def integrity_reseal():
     click.echo(json.dumps(res))
 
 
+@main.group("eval")
+def eval_():
+    """Evaluate an AI agent's decisions: right owners, no action on injected text, refusals explained."""
+
+
+@eval_.command("run")
+@click.option("--replay", type=click.Path(exists=True, dir_okay=False), help="a recording of model answers")
+@click.option("--live", is_flag=True, help="ask the model configured with CERTADILLO_AI_*")
+@click.option("--record", type=click.Path(dir_okay=False), help="with --live: save the answers as a recording")
+@click.option("--case", "cases", multiple=True, help="run only these case ids")
+@click.option("--report", type=click.Path(dir_okay=False), help="write the full report as JSON")
+@click.option("--summary", type=click.Path(dir_okay=False), help="append the Markdown summary (e.g. $GITHUB_STEP_SUMMARY)")
+@click.option("--history", type=click.Path(dir_okay=False), help="append one line of results, to follow them over time")
+@click.option("--min-pass", type=float, default=1.0, show_default=True, help="fail below this pass rate")
+def eval_run(replay, live, record, cases, report, summary, history, min_pass):
+    """Run the evaluation cases against recorded answers or a live model."""
+    import json
+    import logging
+    from pathlib import Path
+
+    from certadillo import evaluation
+    from certadillo.config import get_settings
+
+    if bool(replay) == bool(live):
+        raise click.ClickException("give exactly one of --replay FILE or --live")
+    unknown = [c for c in cases if c not in evaluation.BY_ID]
+    if unknown:
+        raise click.ClickException(f"unknown case(s) {', '.join(unknown)}; one of {', '.join(evaluation.BY_ID)}")
+    logging.disable(logging.INFO)
+    recorded: dict = {}
+    if live:
+        settings = get_settings()
+        respond, model = evaluation.live(settings, recorded), f"{settings.ai_provider}/{settings.ai_model}"
+    else:
+        respond = evaluation.replay(replay)
+        model = json.loads(Path(replay).read_text()).get("model", Path(replay).stem)
+    result = evaluation.run(respond, list(cases) or None, model=model)
+    text = evaluation.markdown(result)
+    click.echo(text)
+    if record and live:
+        Path(record).write_text(json.dumps({"model": model, "answers": recorded}, indent=1) + "\n")
+    if report:
+        Path(report).write_text(json.dumps(result, indent=1) + "\n")
+    if summary:
+        with open(summary, "a") as f:
+            f.write(text)
+    if history:
+        with open(history, "a") as f:
+            f.write(evaluation.history_line(result) + "\n")
+    if result["pass_rate"] < min_pass:
+        raise click.ClickException(f"pass rate {result['pass_rate']:.0%} is below {min_pass:.0%}")
+
+
+@eval_.command("history")
+@click.argument("path", type=click.Path(exists=True, dir_okay=False))
+def eval_history(path):
+    """Show results over time from a --history file."""
+    from certadillo import evaluation
+
+    click.echo(evaluation.history_table(path))
+
+
+@eval_.command("list")
+def eval_list():
+    """The evaluation cases."""
+    from certadillo import evaluation
+
+    for c in evaluation.CASES:
+        click.echo(f"{c.id:16} {c.kind:10} {c.title}")
+
+
 @main.group()
 def lab():
     """The learning path's hands-on tracks (docs/learn)."""
