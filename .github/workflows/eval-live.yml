@@ -1,0 +1,50 @@
+# Run the agent evaluation against a live model, on demand (Actions > eval-live
+# > Run workflow). Needs a repository secret CERTADILLO_AI_API_KEY for the
+# provider. The report, the new recording and the history line are uploaded as
+# an artifact; add the history line to docs/eval-history.jsonl to keep the trend.
+name: eval-live
+
+on:
+  workflow_dispatch:
+    inputs:
+      provider:
+        description: "anthropic or openai-compatible"
+        default: anthropic
+      model:
+        description: "model name, e.g. claude-sonnet-5-5"
+        required: true
+      base_url:
+        description: "endpoint (needed for openai-compatible)"
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  eval:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - run: pip install -e .
+      - name: Evaluate
+        env:
+          CERTADILLO_AI_PROVIDER: ${{ inputs.provider }}
+          CERTADILLO_AI_MODEL: ${{ inputs.model }}
+          CERTADILLO_AI_BASE_URL: ${{ inputs.base_url }}
+          CERTADILLO_AI_API_KEY: ${{ secrets.CERTADILLO_AI_API_KEY }}
+          CERTADILLO_AI_TIMEOUT_SECONDS: "90"
+        run: |
+          host=$(python -c "import os,urllib.parse as u;print(u.urlparse(os.environ.get('CERTADILLO_AI_BASE_URL') or 'https://api.anthropic.com').hostname)")
+          export CERTADILLO_EGRESS_ALLOW="$host"
+          certadillo eval run --live --min-pass 0 --record recording.json --report report.json \
+            --history history.jsonl --summary "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: eval-${{ inputs.model }}
+          path: |
+            report.json
+            recording.json
+            history.jsonl
