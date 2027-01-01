@@ -16,6 +16,14 @@ AI assistant
   on demand. See docs/guide/33-agent-evaluation.md. This completes the AI
   assistant section of the roadmap.
 
+Documentation
+- The user guide as one PDF: a cover, contents, the first pages, the
+  learning path with a link to each track's video, every reference page and
+  the runbook, with the links between pages kept inside the PDF.
+  `scripts/build_pdf.py` builds it; CI builds it on every change, and the
+  release workflow attaches `certadillo-guide-<version>.pdf` to the GitHub
+  release.
+
 Training videos
 - `training-videos/`: a narrated video for each learning-path track, also
   attached to the v0.4.0 release. Each track page and the learning path index
